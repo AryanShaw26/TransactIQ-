@@ -3,3 +3,17 @@ TransactIQ-NovaFirst.pptx
 TransactIQ_Fraud_Detection_Dataset_Reference.docx
 Claude/
 GPT/
+Version1/
+.env
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+node_modules/
+web/dist/
+coverage/
+*.log
+services/api/openapi.json
+.DS_Store

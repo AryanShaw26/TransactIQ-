@@ -1,0 +1,5 @@
+Hi {{ name }},
+
+Confirm your email address to secure your TransactIQ account. This link expires in {{ hours }} hours:
+
+{{ link }}

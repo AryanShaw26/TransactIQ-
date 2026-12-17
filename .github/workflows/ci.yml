@@ -1,0 +1,52 @@
+name: ci
+on: [push, pull_request]
+jobs:
+  api:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env: { POSTGRES_USER: transactiq, POSTGRES_PASSWORD: transactiq, POSTGRES_DB: transactiq_test }
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U transactiq" --health-interval 5s --health-timeout 3s --health-retries 10
+    env:
+      ENVIRONMENT: test
+      DATABASE_URL: postgresql+psycopg://transactiq:transactiq@localhost:5432/transactiq_test
+      TEST_DATABASE_URL: postgresql+psycopg://transactiq:transactiq@localhost:5432/transactiq_test
+      JWT_SECRET: ci-only-secret-ci-only-secret-ci-only-secret
+      DATA_MODE: mock
+    defaults: { run: { working-directory: services/api } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12", cache: pip }
+      - run: pip install -r requirements-dev.txt
+      - run: ruff check . && ruff format --check .
+      - run: alembic upgrade head && alembic downgrade base && alembic upgrade head && alembic check
+      - run: pytest -q --cov=app
+      - run: pip-audit -r requirements.txt
+        continue-on-error: false
+  web:
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: web } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20, cache: npm, cache-dependency-path: web/package-lock.json }
+      - run: npm ci
+      - run: npm run lint && npx tsc --noEmit && npx prettier --check src
+      - run: npm test -- --run
+      - run: npm run build
+      - run: npm audit --audit-level=high
+  contract:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12", cache: pip }
+      - uses: actions/setup-node@v4
+        with: { node-version: 20 }
+      - run: pip install -r services/api/requirements.txt
+      - run: cd services/api && ENVIRONMENT=test JWT_SECRET=ci-only-secret-ci-only-secret-ci-only-secret DATABASE_URL=postgresql+psycopg://x:x@localhost/x python scripts/export_openapi.py
+      - run: cd web && npm ci && npx openapi-typescript ../services/api/openapi.json -o src/api/schema.d.ts && git diff --exit-code src/api/schema.d.ts
