@@ -27,6 +27,7 @@ import { useAuth } from "@/auth/AuthProvider";
 import { Logo } from "@/components/brand/Logo";
 import { Banner } from "@/components/feedback/Banner";
 import { DemoPill } from "@/components/feedback/DemoPill";
+import { LivePill } from "@/components/feedback/LivePill";
 import { useToast } from "@/components/feedback/Toast";
 import { Button } from "@/components/ui/Button";
 import { cn } from "@/lib/cn";
@@ -287,6 +288,12 @@ export function AppLayout() {
               {user.company ? user.company.name : "Platform Administration"}
             </span>
             {dataSource === "demo" && !isPlatformOwner && <DemoPill />}
+            {dataSource === "live" && !isPlatformOwner && <LivePill />}
+            {dataSource === null && !isPlatformOwner && (
+              <span className="rounded-sm bg-disabled-bg px-2 py-0.5 text-xs font-medium text-text-secondary">
+                Data source unknown
+              </span>
+            )}
           </div>
 
           {/* User menu */}

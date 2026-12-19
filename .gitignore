@@ -17,3 +17,4 @@ coverage/
 *.log
 services/api/openapi.json
 .DS_Store
+Version2A/

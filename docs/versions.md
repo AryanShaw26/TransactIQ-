@@ -12,6 +12,8 @@ versions currently locked; refresh this table whenever the lockfiles or containe
 | Python (local API checks) | 3.13.9 |
 | Supported Python baseline | 3.12 |
 | PostgreSQL Compose image | `postgres:16` |
+| Redpanda Compose image | `docker.redpanda.com/redpandadata/redpanda:v24.3.1` |
+| Redis Compose image | `redis:7-alpine` |
 | Vite | 7.3.8 |
 
 ## Python dependencies
@@ -34,9 +36,13 @@ Runtime dependencies:
 | aiosmtplib | 5.1.3 |
 | Jinja2 | 3.1.6 |
 | structlog | 26.1.0 |
+| confluent-kafka | 2.16.2 |
+| redis | 8.2.1 |
+| orjson | 3.13.0 |
+| prometheus-client | 0.27.0 |
 
 Development and test dependencies: pytest 9.2.0, pytest-asyncio 1.5.0,
-pytest-cov 7.1.0, httpx 0.29.0, Ruff 0.17.7, mypy 2.5.0 and pip-audit 2.10.1.
+pytest-cov 7.1.0, httpx 0.29.0, fakeredis 2.41.0, Ruff 0.17.7, mypy 2.5.0 and pip-audit 2.10.1.
 The exact transitive dependency pins are in `services/api/requirements.txt` and
 `services/api/requirements-dev.txt`.
 

@@ -27,6 +27,13 @@ class Settings(BaseSettings):
     smtp_port: int = 1025
     mail_from: str = "no-reply@transactiq.local"
     data_mode: Literal["mock", "live"] = "mock"
+    kafka: str = "redpanda:9092"
+    redis_url: str = "redis://redis:6379"
+    raw_partitions: int = 12
+    model_path: str = "ml/models/transactiq_v1.joblib"
+    rules_config: str = "services/scorer/rules.yaml"
+    sim_seed: int = 42
+    simulator_url: str = "http://simulator:8002"
     mock_seed: int = 42
     mock_anchor: datetime | None = None
     argon2_time_cost: int = 3

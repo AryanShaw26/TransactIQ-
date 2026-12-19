@@ -1,18 +1,32 @@
+import hashlib
+import secrets
+from uuid import UUID
 from zoneinfo import available_timezones
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
+import structlog
 
 from app.db import get_session
-from app.deps import CurrentUser, current_user, require_active_org_user, require_org_admin
+from app.deps import CurrentUser, current_user, get_redis, require_active_org_user, require_org_admin
 from app.errors import forbidden, not_found, validation_error
+from app.models.api_key import ApiKey
 from app.models.company import CompanyLicense, CompanySettings
 from app.schemas.common import ERROR_RESPONSES
-from app.schemas.company import CompanyLicenseOut, CompanySettingsOut, UpdateCompanySettingsRequest
+from app.schemas.company import (
+    ApiKeyCreatedOut,
+    ApiKeyListResponse,
+    ApiKeyOut,
+    CompanyLicenseOut,
+    CompanySettingsOut,
+    CreateApiKeyRequest,
+    UpdateCompanySettingsRequest,
+)
 from app.services.tokens import utcnow
 
 router = APIRouter(prefix="/company", tags=["company"])
+log = structlog.get_logger()
 _VALID_TIMEZONES = available_timezones()
 
 
@@ -125,4 +139,111 @@ async def get_company_license(
         expires_at=lic.expires_at,
         revoked_at=lic.revoked_at,
         revocation_note=lic.revocation_note,
+    )
+
+
+@router.post(
+    "/api-keys",
+    response_model=ApiKeyCreatedOut,
+    status_code=status.HTTP_201_CREATED,
+    summary="Create a new ingest API key (Organization Admin only; raw key shown once)",
+    responses=ERROR_RESPONSES,
+)
+async def create_api_key(
+    body: CreateApiKeyRequest,
+    user: CurrentUser = Depends(require_org_admin),
+    session: AsyncSession = Depends(get_session),
+    rds=Depends(get_redis),
+) -> ApiKeyCreatedOut:
+    assert user.company_id is not None
+    raw_key = f"tiq_{secrets.token_urlsafe(32)}"
+    key_hash = hashlib.sha256(raw_key.encode("utf-8")).hexdigest()
+
+    row = ApiKey(company_id=user.company_id, key_hash=key_hash, name=body.name)
+    session.add(row)
+    await session.commit()
+    await session.refresh(row)
+
+    try:
+        rds.set(f"apikey:{key_hash}", user.company_id)
+    except Exception:
+        log.warning("api_key.redis_sync_failed", company_id=user.company_id, key_id=str(row.key_id))
+
+    log.info("api_key.created", company_id=user.company_id, key_id=str(row.key_id), actor_id=str(user.user_id))
+    return ApiKeyCreatedOut(
+        key_id=row.key_id,
+        company_id=row.company_id,
+        name=row.name,
+        created_at=row.created_at,
+        revoked_at=row.revoked_at,
+        api_key=raw_key,
+    )
+
+
+@router.get(
+    "/api-keys",
+    response_model=ApiKeyListResponse,
+    summary="List company API keys (Organization Admin only)",
+    responses=ERROR_RESPONSES,
+)
+async def list_api_keys(
+    user: CurrentUser = Depends(require_org_admin),
+    session: AsyncSession = Depends(get_session),
+) -> ApiKeyListResponse:
+    assert user.company_id is not None
+    rows = (
+        await session.execute(
+            select(ApiKey).where(ApiKey.company_id == user.company_id).order_by(ApiKey.created_at.desc())
+        )
+    ).scalars().all()
+    return ApiKeyListResponse(
+        items=[
+            ApiKeyOut(
+                key_id=r.key_id,
+                company_id=r.company_id,
+                name=r.name,
+                created_at=r.created_at,
+                revoked_at=r.revoked_at,
+            )
+            for r in rows
+        ]
+    )
+
+
+@router.post(
+    "/api-keys/{key_id}/revoke",
+    response_model=ApiKeyOut,
+    summary="Revoke an ingest API key (Organization Admin only)",
+    responses=ERROR_RESPONSES,
+)
+async def revoke_api_key(
+    key_id: UUID,
+    user: CurrentUser = Depends(require_org_admin),
+    session: AsyncSession = Depends(get_session),
+    rds=Depends(get_redis),
+) -> ApiKeyOut:
+    assert user.company_id is not None
+    row = (
+        await session.execute(
+            select(ApiKey).where(ApiKey.key_id == key_id, ApiKey.company_id == user.company_id)
+        )
+    ).scalar_one_or_none()
+    if row is None:
+        raise not_found("API key not found.")
+
+    if row.revoked_at is None:
+        row.revoked_at = utcnow()
+        await session.commit()
+        try:
+            rds.delete(f"apikey:{row.key_hash}")
+        except Exception:
+            log.warning("api_key.redis_delete_failed", company_id=user.company_id, key_id=str(row.key_id))
+        log.info("api_key.revoked", company_id=user.company_id, key_id=str(row.key_id), actor_id=str(user.user_id))
+
+    return ApiKeyOut(
+        key_id=row.key_id,
+        company_id=row.company_id,
+        name=row.name,
+        created_at=row.created_at,
+        revoked_at=row.revoked_at,
     )

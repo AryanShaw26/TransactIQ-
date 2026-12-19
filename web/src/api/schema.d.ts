@@ -227,6 +227,75 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/company/api-keys": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List company API keys (Organization Admin only) */
+        get: operations["list_api_keys_v1_company_api_keys_get"];
+        put?: never;
+        /** Create a new ingest API key (Organization Admin only; raw key shown once) */
+        post: operations["create_api_key_v1_company_api_keys_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/company/api-keys/{key_id}/revoke": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Revoke an ingest API key (Organization Admin only) */
+        post: operations["revoke_api_key_v1_company_api_keys__key_id__revoke_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/demo/attack": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Trigger a simulated fraud attack (Organization Admin only) */
+        post: operations["trigger_attack_v1_demo_attack_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/demo/stream": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Start, stop, or inspect the simulated transaction stream (Organization Admin only) */
+        post: operations["control_stream_v1_demo_stream_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/platform/companies": {
         parameters: {
             query?: never;
@@ -593,6 +662,51 @@ export interface components {
             /** Items */
             items: components["schemas"]["TopRiskItem"][];
         };
+        /** ApiKeyCreatedOut */
+        ApiKeyCreatedOut: {
+            /**
+             * Key Id
+             * Format: uuid
+             */
+            key_id: string;
+            /** Company Id */
+            company_id: string;
+            /** Name */
+            name: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Revoked At */
+            revoked_at?: string | null;
+            /** Api Key */
+            api_key: string;
+        };
+        /** ApiKeyListResponse */
+        ApiKeyListResponse: {
+            /** Items */
+            items: components["schemas"]["ApiKeyOut"][];
+        };
+        /** ApiKeyOut */
+        ApiKeyOut: {
+            /**
+             * Key Id
+             * Format: uuid
+             */
+            key_id: string;
+            /** Company Id */
+            company_id: string;
+            /** Name */
+            name: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Revoked At */
+            revoked_at?: string | null;
+        };
         /** AuthResponse */
         AuthResponse: {
             /** Access Token */
@@ -677,6 +791,11 @@ export interface components {
              */
             updated_at: string;
         };
+        /** CreateApiKeyRequest */
+        CreateApiKeyRequest: {
+            /** Name */
+            name: string;
+        };
         /** DecisionMix */
         DecisionMix: {
             /** Approve */
@@ -685,6 +804,52 @@ export interface components {
             REVIEW: number;
             /** Block */
             BLOCK: number;
+        };
+        /** DemoAttackOut */
+        DemoAttackOut: {
+            /**
+             * Attack Type
+             * @enum {string}
+             */
+            attack_type: "split" | "duplicate" | "travel" | "burst";
+            /** Employee Id */
+            employee_id: string;
+            /** Sent */
+            sent: number;
+            /** Txn Ids */
+            txn_ids: string[];
+        };
+        /** DemoStreamOut */
+        DemoStreamOut: {
+            /** Running */
+            running: boolean;
+            /** Rate */
+            rate: number;
+            /** Fraud Rate */
+            fraud_rate: number;
+            /** Sent Total */
+            sent_total: number;
+        };
+        /** DemoStreamRequest */
+        DemoStreamRequest: {
+            /**
+             * Action
+             * @default start
+             * @enum {string}
+             */
+            action: "start" | "stop" | "status";
+            /**
+             * Rate
+             * @default 50
+             */
+            rate: number;
+            /**
+             * Fraud Rate
+             * @default 0.05
+             */
+            fraud_rate: number;
+            /** Seed */
+            seed?: number | null;
         };
         /** ErrorBody */
         ErrorBody: {
@@ -875,15 +1040,31 @@ export interface components {
         /** SystemStatsOut */
         SystemStatsOut: {
             /** Events Per Sec */
-            events_per_sec: number;
+            events_per_sec?: number | null;
             /** P95 Latency Ms */
-            p95_latency_ms: number;
+            p95_latency_ms?: number | null;
             /** Consumer Lag */
-            consumer_lag: number;
+            consumer_lag?: number | null;
             /** Scorer Replicas */
-            scorer_replicas: number;
+            scorer_replicas?: number | null;
             /** Model Version */
             model_version: string;
+            /** Review Threshold */
+            review_threshold?: number | null;
+            /** Block Threshold */
+            block_threshold?: number | null;
+            /** Heartbeat Age S */
+            heartbeat_age_s?: number | null;
+            /**
+             * Stats Available
+             * @default true
+             */
+            stats_available: boolean;
+            /**
+             * Lag Available
+             * @default true
+             */
+            lag_available: boolean;
         };
         /** TimeseriesPoint */
         TimeseriesPoint: {
@@ -1846,6 +2027,298 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CompanyLicenseOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    list_api_keys_v1_company_api_keys_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiKeyListResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    create_api_key_v1_company_api_keys_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateApiKeyRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiKeyCreatedOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    revoke_api_key_v1_company_api_keys__key_id__revoke_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                key_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiKeyOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    trigger_attack_v1_demo_attack_post: {
+        parameters: {
+            query: {
+                type: "split" | "duplicate" | "travel" | "burst";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DemoAttackOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    control_stream_v1_demo_stream_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DemoStreamRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DemoStreamOut"];
                 };
             };
             /** @description Unauthorized */

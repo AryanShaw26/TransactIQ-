@@ -1,4 +1,5 @@
 from app.models.alert import Alert
+from app.models.api_key import ApiKey
 from app.models.auth_tokens import EmailToken, RefreshToken
 from app.models.base import Base
 from app.models.company import Company, CompanyLicense, CompanySettings, Department
@@ -7,6 +8,7 @@ from app.models.user import User
 
 __all__ = [
     "Alert",
+    "ApiKey",
     "Base",
     "Company",
     "CompanyLicense",

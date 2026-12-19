@@ -12,7 +12,6 @@ import { Drawer } from "@/components/data/Drawer";
 import { ReasonList, type ReasonItem } from "@/components/data/ReasonList";
 import { RiskBar } from "@/components/data/RiskBar";
 import { ConfirmDialog } from "@/components/feedback/ConfirmDialog";
-import { DemoPill } from "@/components/feedback/DemoPill";
 import { EmptyState } from "@/components/feedback/EmptyState";
 import { ErrorState } from "@/components/feedback/ErrorState";
 import { Skeleton } from "@/components/feedback/Skeleton";
@@ -54,8 +53,8 @@ export function ReviewQueue() {
       setMobileDrawerOpen(false);
       push(
         action === "CONFIRMED_FRAUD"
-          ? "Marked as confirmed fraud (demo)"
-          : "Marked as false positive (demo)",
+          ? "Marked as confirmed fraud"
+          : "Marked as false positive",
         "success",
       );
     } catch (err) {
@@ -79,7 +78,6 @@ export function ReviewQueue() {
             </p>
           </div>
           <div className="flex items-center gap-2">
-            <DemoPill />
             <SeverityBadge severity={item.severity} />
           </div>
         </div>
@@ -166,8 +164,7 @@ export function ReviewQueue() {
     <div className="space-y-6">
       <PageHeader
         title="Review Queue"
-        description="Review open alerts and record fraud or false-positive decisions (demo store)."
-        actions={<DemoPill />}
+        description="Review open alerts and record fraud or false-positive decisions."
       />
 
       {alerts.isLoading ? (
@@ -183,7 +180,7 @@ export function ReviewQueue() {
       ) : items.length === 0 ? (
         <EmptyState
           title="Queue is clear"
-          description="All open alerts in this demo dataset have been reviewed."
+          description="There are no open alerts to review."
         />
       ) : (
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
@@ -263,8 +260,8 @@ export function ReviewQueue() {
         }
         description={
           pendingAction === "CONFIRMED_FRAUD"
-            ? "This will resolve the alert as Confirmed Fraud in the in-memory demo store."
-            : "This will resolve the alert as False Positive in the in-memory demo store."
+            ? "This will resolve the alert as Confirmed Fraud in the current data source."
+            : "This will resolve the alert as False Positive in the current data source."
         }
         confirmLabel={
           pendingAction === "CONFIRMED_FRAUD"

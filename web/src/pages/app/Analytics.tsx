@@ -10,7 +10,6 @@ import { useCompanySettings } from "@/api/hooks/useCompany";
 import { BarChartCard, LineChartCard } from "@/components/charts/ChartCards";
 import { DataTable, type Column } from "@/components/data/DataTable";
 import { RiskBar } from "@/components/data/RiskBar";
-import { DemoPill } from "@/components/feedback/DemoPill";
 import { RoadmapBadge } from "@/components/feedback/RoadmapBadge";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { Select } from "@/components/ui/Select";
@@ -96,6 +95,7 @@ export function Analytics() {
           yKey="flagged_spend"
           yLabel="Flagged spend (INR)"
           loading={byCategory.isLoading}
+          showDemoPill={false}
           error={
             byCategory.error ? { message: byCategory.error.message } : null
           }
@@ -119,6 +119,7 @@ export function Analytics() {
             },
           ]}
           loading={timeseries.isLoading}
+          showDemoPill={false}
           error={
             timeseries.error ? { message: timeseries.error.message } : null
           }
@@ -132,7 +133,6 @@ export function Analytics() {
             <h2 className="text-base font-semibold text-ink">
               Top-risk employees
             </h2>
-            <DemoPill />
           </div>
           <DataTable
             rows={topEmployees.data?.items ?? []}
@@ -153,7 +153,6 @@ export function Analytics() {
             <h2 className="text-base font-semibold text-ink">
               Top-risk vendors
             </h2>
-            <DemoPill />
           </div>
           <DataTable
             rows={topVendors.data?.items ?? []}

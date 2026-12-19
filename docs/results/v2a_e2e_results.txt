@@ -1,0 +1,31 @@
+Version 2A live end-to-end acceptance evidence
+Date: 2026-12-19
+Environment: Docker Compose stack, DATA_MODE=live
+
+Observed workflow evidence
+1. Ingestion benchmark accepted 5,000 events in 10 batches of 500 and met the
+   1,000 events/s target. Measured HTTP acceptance-to-Redpanda throughput was
+   22,849.45 events/s; batch latency p50 17.117 ms, p95/max 40.982 ms.
+2. The live simulator acceptance run generated 16 events across split purchase,
+   duplicate invoice, impossible travel, and burst. All 16 transaction IDs were
+   found in txn.raw and txn.scored; generated transactions were persisted with
+   expected reason codes and decisions.
+3. A malformed Kafka event was found in txn.dlq. A subsequent valid event was
+   accepted and appeared in both txn.raw and txn.scored, confirming continued
+   scorer processing.
+4. PostgreSQL Sink persisted all 5,000 benchmark transactions. Replaying 5,023
+   scored messages twice left transaction rows unchanged at 5,023 and alert rows
+   unchanged at 1,564 on both runs. Score revision handling ended at revision
+   2 / BLOCK with one alert.
+5. Live transaction and alert APIs returned X-Data-Source: live. Cross-tenant
+   transaction and alert detail lookups returned 404. Alert review status,
+   note, and resolved_at remained persisted after API restart.
+6. In the live frontend, a Duplicate invoice control run returned two events
+   for E-0161. Both transactions (REVIEW and BLOCK) and their two alerts were
+   subsequently visible in the Transactions and Alerts pages.
+
+See the linked task-specific raw evidence in implementation_checklist.md for
+topics, API keys/migrations, Redis features, rules, telemetry, Prometheus,
+restarts, regression tests, and screenshots. These are separate observed
+probes on the same live stack; benchmark throughput is not full-pipeline
+throughput.

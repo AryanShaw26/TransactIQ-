@@ -7,7 +7,6 @@ from app.config import get_settings
 from app.data.live_provider import LiveProvider
 from app.data.mock_provider import MockProvider
 from app.data.provider import TxnFilters, UserRef
-from app.errors import AppError
 
 
 @pytest.mark.asyncio
@@ -94,10 +93,10 @@ async def test_mock_review_overlay_and_aggregations() -> None:
 
 
 @pytest.mark.asyncio
-async def test_live_provider_returns_503() -> None:
+async def test_live_provider_source_and_unavailable_telemetry() -> None:
     live = LiveProvider()
-    with pytest.raises(AppError) as exc:
-        await live.summary("acme-corp", "24h")
-    assert exc.value.status == 503
-    assert exc.value.code == "unavailable"
+    assert live.source == "live"
+    stats = await live.system_stats("acme-corp")
+    assert stats.model_version == "rules-only"
+    assert stats.stats_available is False or stats.lag_available is False
     assert datetime.now(UTC) is not None

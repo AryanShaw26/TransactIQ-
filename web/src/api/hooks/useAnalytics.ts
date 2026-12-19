@@ -61,7 +61,7 @@ export function useTopRisk(
   });
 }
 
-export function useSystemStats() {
+export function useSystemStats(options?: { refetchInterval?: number | false }) {
   return useQuery({
     queryKey: ["system", "stats"],
     queryFn: async () => {
@@ -69,5 +69,6 @@ export function useSystemStats() {
       if (error) throw normalizeApiError(error);
       return data;
     },
+    refetchInterval: options?.refetchInterval,
   });
 }

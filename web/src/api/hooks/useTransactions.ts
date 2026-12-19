@@ -7,13 +7,16 @@ import type { components } from "@/api/schema";
 export type Decision =
   components["schemas"]["AlertTransactionSummary"]["decision"];
 
-export function useTransactions(params: {
-  decision?: Decision[];
-  category?: string;
-  search?: string;
-  from?: string;
-  to?: string;
-}) {
+export function useTransactions(
+  params: {
+    decision?: Decision[];
+    category?: string;
+    search?: string;
+    from?: string;
+    to?: string;
+  },
+  options?: { refetchInterval?: number | false },
+) {
   return useInfiniteQuery({
     queryKey: ["transactions", params],
     queryFn: async ({ pageParam }) => {
@@ -38,6 +41,7 @@ export function useTransactions(params: {
     },
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (last) => last.next_cursor ?? undefined,
+    refetchInterval: options?.refetchInterval,
   });
 }
 

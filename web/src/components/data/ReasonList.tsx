@@ -1,12 +1,12 @@
 const RULE_TITLES: Record<string, string> = {
-  R1_duplicate_invoice: "Duplicate invoice",
-  R2_split_purchase: "Split purchase near the approval limit",
-  R3_velocity_burst: "Unusual burst of transactions",
-  R4_amount_outlier: "Amount far above normal",
-  R5_impossible_travel: "Impossible travel",
-  R6_new_vendor_big_amount: "New vendor with a large amount",
-  R7_off_hours: "Off-hours spend",
-  R8_round_amounts: "Repeated round amounts",
+  R1_duplicate_invoice: "This vendor and invoice number were already paid in the last 30 days.",
+  R2_split_purchase: "Several payments to one vendor just under the approval limit in an hour.",
+  R3_velocity_burst: "Unusually many transactions by one employee in ten minutes.",
+  R4_amount_outlier: "Amount is far above this employee's normal spend.",
+  R5_impossible_travel: "Card used in a different country within two hours.",
+  R6_new_vendor_big_amount: "First payment to this vendor and the amount is unusually large.",
+  R7_off_hours: "Spend at night or at a weekend in a category that is normally weekday.",
+  R8_round_amounts: "Repeated round-number payments in 24 hours.",
 };
 
 export type ReasonItem =

@@ -32,3 +32,23 @@ class CompanyLicenseOut(BaseModel):
     expires_at: datetime | None = None
     revoked_at: datetime | None = None
     revocation_note: str | None = None
+
+
+class CreateApiKeyRequest(StrictRequest):
+    name: str = Field(min_length=2, max_length=80)
+
+
+class ApiKeyOut(BaseModel):
+    key_id: UUID
+    company_id: str
+    name: str
+    created_at: datetime
+    revoked_at: datetime | None = None
+
+
+class ApiKeyCreatedOut(ApiKeyOut):
+    api_key: str
+
+
+class ApiKeyListResponse(BaseModel):
+    items: list[ApiKeyOut]

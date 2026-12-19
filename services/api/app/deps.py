@@ -23,6 +23,16 @@ bearer = HTTPBearer(auto_error=False)
 
 _mock_provider: MockProvider | None = None
 _live_provider: LiveProvider | None = None
+_redis_client = None
+
+
+def get_redis(settings: Settings = Depends(get_settings)):
+    global _redis_client
+    if _redis_client is None:
+        import redis
+
+        _redis_client = redis.Redis.from_url(settings.redis_url, decode_responses=True, socket_connect_timeout=1, socket_timeout=1)
+    return _redis_client
 
 
 def get_provider(settings: Settings = Depends(get_settings)) -> DataProvider:

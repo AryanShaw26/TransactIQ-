@@ -11,7 +11,6 @@ import { Drawer } from "@/components/data/Drawer";
 import { ReasonList, type ReasonItem } from "@/components/data/ReasonList";
 import { RiskBar } from "@/components/data/RiskBar";
 import { Tabs } from "@/components/data/Tabs";
-import { DemoPill } from "@/components/feedback/DemoPill";
 import { useToast } from "@/components/feedback/Toast";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { Button } from "@/components/ui/Button";
@@ -51,14 +50,18 @@ export function Transactions() {
 
   const [selectedTxn, setSelectedTxn] = useState<TxnOut | null>(null);
   const [returnEl, setReturnEl] = useState<HTMLElement | null>(null);
+  const [autoRefresh, setAutoRefresh] = useState(true);
 
-  const txns = useTransactions({
-    decision: selectedDecisions,
-    category,
-    search,
-    from: from ? `${from}T00:00:00Z` : undefined,
-    to: to ? `${to}T23:59:59Z` : undefined,
-  });
+  const txns = useTransactions(
+    {
+      decision: selectedDecisions,
+      category,
+      search,
+      from: from ? `${from}T00:00:00Z` : undefined,
+      to: to ? `${to}T23:59:59Z` : undefined,
+    },
+    { refetchInterval: autoRefresh ? 3000 : false },
+  );
 
   const rows = txns.data?.pages.flatMap((p) => p.items) ?? [];
 
@@ -153,7 +156,24 @@ export function Transactions() {
       <PageHeader
         title="Transactions"
         description="Inspect scored spend events, reason codes, and raw payloads."
-        actions={<DemoPill />}
+        actions={
+          <div className="flex flex-wrap items-center gap-3">
+            {txns.dataUpdatedAt > 0 && (
+              <span className="text-xs text-text-muted">
+                Last refresh: {new Date(txns.dataUpdatedAt).toLocaleTimeString("en-IN", { timeZone: tz })}
+              </span>
+            )}
+            <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-medium text-text-secondary">
+              <input
+                type="checkbox"
+                checked={autoRefresh}
+                onChange={(e) => setAutoRefresh(e.target.checked)}
+                className="h-4 w-4 rounded border-border-input accent-blue-600"
+              />
+              Auto-refresh (3s)
+            </label>
+          </div>
+        }
       />
 
       {/* Filter bar */}
@@ -298,6 +318,20 @@ export function Transactions() {
                     <dt className="text-text-muted">Risk score</dt>
                     <dd>
                       <RiskBar score={selectedTxn.risk_score} />
+                    </dd>
+                    <dt className="text-text-muted">Rule score</dt>
+                    <dd className="mono">
+                      {selectedTxn.rule_score !== null && selectedTxn.rule_score !== undefined
+                        ? selectedTxn.rule_score.toFixed(2)
+                        : "—"}
+                    </dd>
+                    <dt className="text-text-muted">ML score</dt>
+                    <dd className="text-text-secondary">
+                      {selectedTxn.ml_score !== null && selectedTxn.ml_score !== undefined ? (
+                        <span className="mono">{selectedTxn.ml_score.toFixed(2)}</span>
+                      ) : (
+                        "Not used — rules-only mode"
+                      )}
                     </dd>
                     <dt className="text-text-muted">Amount</dt>
                     <dd className="font-semibold tabular-nums">

@@ -1,0 +1,32 @@
+Version 2A live frontend verification
+Date: 2026-12-19
+URL: http://localhost:5173
+
+Observed live UI checks
+- Dashboard displayed live-backed aggregates: 5,045 events, 1,586 flagged,
+  1,585 open alerts, and p95 latency 18,782 ms. Live header visible.
+- Transactions displayed persisted backend rows, auto-refresh (3s), and a
+  last-refresh timestamp. A UI-triggered duplicate scenario later appeared as
+  two E-0161 transactions: REVIEW (0.73) and BLOCK (1.00). No "Demo data" label.
+- Alerts displayed live-backed rows with filters. The same UI-triggered
+  duplicate scenario later appeared as two open alerts for E-0161 (MEDIUM and
+  HIGH). No "Demo data" label.
+- Attack Simulator exposed four "Run attack" controls, the stream rate slider,
+  fraud-rate input, and Start/Stop controls. Clicking Duplicate invoice
+  returned "Simulated 2 events for E-0161 (duplicate)." Live header visible
+  after entering from a live-data page.
+- System Health displayed actual telemetry: p95 latency 333 ms, consumer lag 0,
+  one scorer replica, rules-only model, heartbeat age 3 seconds, and thresholds
+  0.45/0.80. Live header visible.
+- A direct initial load of the simulator route showed the designed neutral
+  "Data source unknown" state until a live-data endpoint was queried; the
+  simulator action itself succeeded, and in-app navigation after Dashboard
+  showed the Live header.
+
+Screenshots
+- v2a_frontend_dashboard.png
+- v2a_frontend_transactions.png
+- v2a_frontend_alerts.png
+- v2a_frontend_simulator.png
+- v2a_frontend_simulator_run.png
+- v2a_frontend_system_health.png

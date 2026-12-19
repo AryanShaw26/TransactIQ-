@@ -14,7 +14,6 @@ import { DataTable, type Column } from "@/components/data/DataTable";
 import { SeverityBadge, StatusBadge } from "@/components/data/DecisionBadge";
 import { KpiTile } from "@/components/data/KpiTile";
 import { RiskBar } from "@/components/data/RiskBar";
-import { DemoPill } from "@/components/feedback/DemoPill";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { Select } from "@/components/ui/Select";
 import { dateTime, money, ms, pct } from "@/lib/format";
@@ -112,9 +111,16 @@ export function Dashboard() {
       <div className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-4">
         <KpiTile
           label="Events / s"
-          value={stats.data ? stats.data.events_per_sec.toFixed(1) : "—"}
-          footer="Illustrative throughput"
+          value={
+            stats.data?.events_per_sec !== null && stats.data?.events_per_sec !== undefined
+              ? stats.data.events_per_sec.toFixed(1)
+              : stats.data
+                ? "Unavailable"
+                : "—"
+          }
+          footer="Throughput"
           loading={stats.isLoading}
+          showDemoPill={false}
         />
         <KpiTile
           label="Flagged"
@@ -125,18 +131,21 @@ export function Dashboard() {
               : undefined
           }
           loading={summary.isLoading}
+          showDemoPill={false}
         />
         <KpiTile
           label="p95 latency"
           value={summary.data ? ms(summary.data.p95_latency_ms) : "—"}
-          footer="Illustrative scoring time"
+          footer="Scoring latency in the selected window"
           loading={summary.isLoading}
+          showDemoPill={false}
         />
         <KpiTile
           label="Open alerts"
           value={summary.data ? summary.data.open_alerts : "—"}
           footer="Awaiting review"
           loading={summary.isLoading}
+          showDemoPill={false}
         />
       </div>
 
@@ -160,6 +169,7 @@ export function Dashboard() {
               },
             ]}
             loading={timeseries.isLoading}
+            showDemoPill={false}
             error={
               timeseries.error ? { message: timeseries.error.message } : null
             }
@@ -183,6 +193,7 @@ export function Dashboard() {
           slices={mixSlices}
           total={summary.data?.events ?? 0}
           loading={summary.isLoading}
+          showDemoPill={false}
           error={summary.error ? { message: summary.error.message } : null}
           onRetry={() => summary.refetch()}
         />
@@ -190,10 +201,7 @@ export function Dashboard() {
 
       <div className="rounded-lg border border-border bg-surface p-4">
         <div className="mb-4 flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2.5">
-            <h2 className="text-base font-semibold text-ink">Latest alerts</h2>
-            <DemoPill />
-          </div>
+          <h2 className="text-base font-semibold text-ink">Latest alerts</h2>
           <Link
             to="/app/alerts"
             className="text-sm font-medium text-blue-700 hover:underline"

@@ -16,7 +16,7 @@ from app.logging import (
     is_valid_request_id,
     request_id_ctx,
 )
-from app.routers import alerts, analytics, auth, company, health, platform, system, transactions
+from app.routers import alerts, analytics, auth, company, demo, health, platform, system, transactions
 
 log = structlog.get_logger()
 MAX_BODY_BYTES = 1_048_576  # 1 MB
@@ -111,6 +111,7 @@ def create_app() -> FastAPI:
     for r in (
         auth.router,
         company.router,
+        demo.router,
         platform.router,
         transactions.router,
         alerts.router,

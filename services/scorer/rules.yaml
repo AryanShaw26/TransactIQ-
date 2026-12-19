@@ -1,0 +1,9 @@
+weights:
+  R1: 0.85   # Duplicate invoice (floor 0.80 also enforced in scoring)
+  R2: 0.55   # Split purchase near approval limit
+  R3: 0.50   # Velocity burst in 10 minutes
+  R4: 0.55   # Amount outlier (z-score >= 3.5)
+  R5: 0.82   # Impossible travel within 2 hours
+  R6: 0.48   # New vendor with large amount
+  R7: 0.25   # Off-hours spend in weekday category
+  R8: 0.25   # Repeated round-amount payments in 24h

@@ -1,0 +1,5 @@
+confluent-kafka==2.16.2
+psycopg[binary]==3.3.10
+orjson==3.13.0
+prometheus-client==0.27.0
+structlog==26.1.0

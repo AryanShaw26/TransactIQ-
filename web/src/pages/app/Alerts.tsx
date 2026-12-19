@@ -17,7 +17,6 @@ import { Drawer } from "@/components/data/Drawer";
 import { ReasonList, type ReasonItem } from "@/components/data/ReasonList";
 import { RiskBar } from "@/components/data/RiskBar";
 import { Tabs } from "@/components/data/Tabs";
-import { DemoPill } from "@/components/feedback/DemoPill";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { Select } from "@/components/ui/Select";
 import { dateTime, money } from "@/lib/format";
@@ -91,7 +90,6 @@ export function Alerts() {
       <PageHeader
         title="Alerts"
         description="Flagged transactions requiring or having completed review."
-        actions={<DemoPill />}
       />
 
       <div className="flex flex-wrap items-center gap-3 rounded-lg border border-border bg-surface p-4">
