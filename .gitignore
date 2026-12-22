@@ -18,3 +18,5 @@ coverage/
 services/api/openapi.json
 .DS_Store
 Version2A/
+Version2B/
+Version2C/
