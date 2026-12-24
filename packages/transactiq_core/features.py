@@ -116,6 +116,10 @@ def build_features(
     seen_key = f"seen:{company_id}:{txn_id}"
     vel_key = f"vel:{company_id}:{emp_id}"
     stats_key = f"stats:{company_id}:{emp_id}"
+    vendor_stats_key = f"vendorstats:{company_id}:{vendor_id}"
+    pair_stats_key = f"pairstats:{company_id}:{emp_id}:{vendor_id}"
+    vendor_vel_key = f"vendorvel:{company_id}:{vendor_id}"
+    pair_vel_key = f"pairvel:{company_id}:{emp_id}:{vendor_id}"
     vendors_key = f"vendors:{company_id}:{emp_id}"
     last_key = f"last:{company_id}:{emp_id}"
     inv_key = f"inv:{company_id}:{vendor_id}:{invoice_no}" if invoice_no else None
@@ -125,8 +129,13 @@ def build_features(
 
     # Pipelined read of current tenant-prefixed state
     pipe = rds.pipeline(transaction=False)
-    pipe.zrangebyscore(vel_key, ts - WINDOW_24H, ts, withscores=True)
+    velocity_upper_bound = ts if not is_new_event else f"({ts}"
+    pipe.zrangebyscore(vel_key, ts - WINDOW_24H, velocity_upper_bound, withscores=True)
+    pipe.zrangebyscore(vendor_vel_key, ts - 30 * WINDOW_24H, velocity_upper_bound, withscores=True)
+    pipe.zrangebyscore(pair_vel_key, ts - 30 * WINDOW_24H, velocity_upper_bound, withscores=True)
     pipe.hgetall(stats_key)
+    pipe.hgetall(vendor_stats_key)
+    pipe.hgetall(pair_stats_key)
     pipe.sismember(vendors_key, vendor_id)
     pipe.hgetall(last_key)
     if inv_key:
@@ -136,7 +145,17 @@ def build_features(
             pipe.exists(inv_key)
     else:
         pipe.ping()
-    vel_entries, raw_stats, is_known_vendor, raw_last, inv_res = pipe.execute()
+    (
+        vel_entries,
+        vendor_vel_entries,
+        pair_vel_entries,
+        raw_stats,
+        raw_vendor_stats,
+        raw_pair_stats,
+        is_known_vendor,
+        raw_last,
+        inv_res,
+    ) = pipe.execute()
 
     # Velocity aggregates
     cnt_10m = 0
@@ -168,15 +187,56 @@ def build_features(
 
     # Employee historical stats (Welford online mean/variance)
     stats_map = {_decode(k): _decode(v) for k, v in (raw_stats or {}).items()}
-    n_prev = int(float(stats_map.get("n", "0")))
-    mean_prev = float(stats_map.get("mean", "0.0"))
-    m2_prev = float(stats_map.get("m2", "0.0"))
+    stats_last_ts = float(stats_map["ts"]) if "ts" in stats_map else None
+    state_is_before_event = stats_last_ts is None or stats_last_ts < ts
+    n_prev = int(float(stats_map.get("n", "0"))) if state_is_before_event else 0
+    mean_prev = float(stats_map.get("mean", "0.0")) if state_is_before_event else 0.0
+    m2_prev = float(stats_map.get("m2", "0.0")) if state_is_before_event else 0.0
     if n_prev >= 5:
         variance = max(m2_prev / (n_prev - 1), 0.0)
         std = math.sqrt(variance)
         amt_z = round((amount - mean_prev) / std, 4) if std > 1e-6 else 0.0
     else:
         amt_z = 0.0
+
+    def _history_from_entries(entries: list[Any]) -> tuple[dict[str, int], dict[str, float]]:
+        counts = {label: 0 for label in ("1h", "24h", "7d", "30d")}
+        sums = {label: 0.0 for label in ("1h", "24h", "7d", "30d")}
+        for member_raw, score in entries:
+            member = _decode(member_raw)
+            parts = member.split("|")
+            amount_value = float(parts[1]) if len(parts) > 1 else 0.0
+            age = ts - float(score)
+            if age < 0:
+                continue
+            if age <= WINDOW_1H:
+                counts["1h"] += 1
+                sums["1h"] += amount_value
+            if age <= WINDOW_24H:
+                counts["24h"] += 1
+                sums["24h"] += amount_value
+            if age <= 7 * WINDOW_24H:
+                counts["7d"] += 1
+                sums["7d"] += amount_value
+            if age <= 30 * WINDOW_24H:
+                counts["30d"] += 1
+                sums["30d"] += amount_value
+        return counts, {label: round(value, 2) for label, value in sums.items()}
+
+    employee_window_counts, employee_window_sums = _history_from_entries(vel_entries)
+    vendor_window_counts, vendor_window_sums = _history_from_entries(vendor_vel_entries)
+    pair_window_counts, pair_window_sums = _history_from_entries(pair_vel_entries)
+
+    vendor_stats = {_decode(k): _decode(v) for k, v in (raw_vendor_stats or {}).items()}
+    pair_stats = {_decode(k): _decode(v) for k, v in (raw_pair_stats or {}).items()}
+    vendor_state_is_before_event = float(vendor_stats.get("ts", "-inf")) < ts
+    pair_state_is_before_event = float(pair_stats.get("ts", "-inf")) < ts
+    vendor_count = int(float(vendor_stats.get("n", "0"))) if vendor_state_is_before_event else 0
+    vendor_mean = float(vendor_stats.get("mean", "0.0")) if vendor_count else None
+    vendor_max = float(vendor_stats.get("max", "0.0")) if vendor_count else None
+    pair_count = int(float(pair_stats.get("n", "0"))) if pair_state_is_before_event else 0
+    pair_mean = float(pair_stats.get("mean", "0.0")) if pair_count else None
+    pair_max = float(pair_stats.get("max", "0.0")) if pair_count else None
 
     # Vendor novelty
     new_vendor = 0.0 if bool(is_known_vendor) else 1.0
@@ -212,21 +272,91 @@ def build_features(
         delta2 = amount - new_mean
         new_m2 = m2_prev + delta * delta2
 
+        old_employee_max = float(stats_map.get("max", "0.0"))
+        new_employee_max = max(old_employee_max, amount) if n_prev else amount
+
+        vendor_n_prev = vendor_count
+        vendor_mean_prev = float(vendor_stats.get("mean", "0.0")) if vendor_count else 0.0
+        vendor_max_prev = float(vendor_stats.get("max", "0.0")) if vendor_count else 0.0
+        vendor_new_n = vendor_n_prev + 1
+        vendor_new_mean = vendor_mean_prev + (amount - vendor_mean_prev) / vendor_new_n
+        vendor_new_max = max(vendor_max_prev, amount) if vendor_n_prev else amount
+
+        pair_n_prev = pair_count
+        pair_mean_prev = float(pair_stats.get("mean", "0.0")) if pair_count else 0.0
+        pair_max_prev = float(pair_stats.get("max", "0.0")) if pair_count else 0.0
+        pair_new_n = pair_n_prev + 1
+        pair_new_mean = pair_mean_prev + (amount - pair_mean_prev) / pair_new_n
+        pair_new_max = max(pair_max_prev, amount) if pair_n_prev else amount
+
         vel_member = f"{txn_id}|{amount:.2f}|{vendor_id}|{1 if is_near_limit else 0}"
         wpipe = rds.pipeline(transaction=False)
         wpipe.zadd(vel_key, {vel_member: ts})
         wpipe.zremrangebyscore(vel_key, "-inf", ts - WINDOW_24H - 60)
         wpipe.expire(vel_key, WINDOW_24H + 3600)
-        wpipe.hset(stats_key, mapping={"n": str(new_n), "mean": f"{new_mean:.6f}", "m2": f"{new_m2:.6f}"})
+        wpipe.zadd(vendor_vel_key, {vel_member: ts})
+        wpipe.zremrangebyscore(vendor_vel_key, "-inf", ts - 30 * WINDOW_24H - 60)
+        wpipe.expire(vendor_vel_key, 30 * WINDOW_24H + 3600)
+        wpipe.zadd(pair_vel_key, {vel_member: ts})
+        wpipe.zremrangebyscore(pair_vel_key, "-inf", ts - 30 * WINDOW_24H - 60)
+        wpipe.expire(pair_vel_key, 30 * WINDOW_24H + 3600)
+        wpipe.hset(stats_key, mapping={"n": str(new_n), "mean": f"{new_mean:.6f}", "m2": f"{new_m2:.6f}", "max": f"{new_employee_max:.6f}", "ts": f"{ts:.3f}"})
+        wpipe.hset(vendor_stats_key, mapping={"n": str(vendor_new_n), "mean": f"{vendor_new_mean:.6f}", "max": f"{vendor_new_max:.6f}", "ts": f"{ts:.3f}"})
+        wpipe.hset(pair_stats_key, mapping={"n": str(pair_new_n), "mean": f"{pair_new_mean:.6f}", "max": f"{pair_new_max:.6f}", "ts": f"{ts:.3f}"})
         wpipe.sadd(vendors_key, vendor_id)
         wpipe.hset(last_key, mapping={"ts": f"{ts:.3f}", "country": country})
         wpipe.execute()
 
-    features: dict[str, float] = {
+    features: dict[str, Any] = {
         "cnt_10m": float(cnt_10m),
         "cnt_1h": float(cnt_1h),
         "cnt_24h": float(cnt_24h),
         "sum_1h": round(sum_1h, 2),
+        "amount": amount,
+        "hour": float(hour_local),
+        "weekday": float(local_dt.weekday()),
+        "month": float(local_dt.month),
+        "is_off_hours": 1.0 if hour_local < 6 or hour_local >= 22 else 0.0,
+        "employee_prior_count": float(n_prev),
+        "employee_prior_avg_amount": round(mean_prev, 2) if n_prev else None,
+        "employee_prior_max_amount": float(stats_map.get("max", "0.0")) if n_prev else None,
+        "employee_prior_1h_count": float(employee_window_counts["1h"]),
+        "employee_prior_1h_sum": employee_window_sums["1h"],
+        "employee_prior_24h_count": float(employee_window_counts["24h"]),
+        "employee_prior_24h_sum": employee_window_sums["24h"],
+        "employee_prior_7d_count": float(employee_window_counts["7d"]),
+        "employee_prior_7d_sum": employee_window_sums["7d"],
+        "employee_prior_30d_count": float(employee_window_counts["30d"]),
+        "employee_prior_30d_sum": employee_window_sums["30d"],
+        "vendor_prior_count": float(vendor_count),
+        "vendor_prior_avg_amount": round(vendor_mean, 2) if vendor_mean is not None else None,
+        "vendor_prior_max_amount": vendor_max,
+        "vendor_prior_1h_count": float(vendor_window_counts["1h"]),
+        "vendor_prior_1h_sum": vendor_window_sums["1h"],
+        "vendor_prior_24h_count": float(vendor_window_counts["24h"]),
+        "vendor_prior_24h_sum": vendor_window_sums["24h"],
+        "vendor_prior_7d_count": float(vendor_window_counts["7d"]),
+        "vendor_prior_7d_sum": vendor_window_sums["7d"],
+        "vendor_prior_30d_count": float(vendor_window_counts["30d"]),
+        "vendor_prior_30d_sum": vendor_window_sums["30d"],
+        "employee_vendor_prior_count": float(pair_count),
+        "employee_vendor_prior_avg_amount": round(pair_mean, 2) if pair_mean is not None else None,
+        "employee_vendor_prior_max_amount": pair_max,
+        "employee_vendor_prior_1h_count": float(pair_window_counts["1h"]),
+        "employee_vendor_prior_1h_sum": pair_window_sums["1h"],
+        "employee_vendor_prior_24h_count": float(pair_window_counts["24h"]),
+        "employee_vendor_prior_24h_sum": pair_window_sums["24h"],
+        "employee_vendor_prior_7d_count": float(pair_window_counts["7d"]),
+        "employee_vendor_prior_7d_sum": pair_window_sums["7d"],
+        "employee_vendor_prior_30d_count": float(pair_window_counts["30d"]),
+        "employee_vendor_prior_30d_sum": pair_window_sums["30d"],
+        "amount_vs_employee_prior_avg": round(amount / mean_prev, 4) if n_prev and mean_prev > 0 else None,
+        "amount_vs_vendor_prior_avg": round(amount / vendor_mean, 4) if vendor_count and vendor_mean and vendor_mean > 0 else None,
+        "prior_pair_count": float(pair_count),
+        "prior_pair_avg_amount": round(pair_mean, 2) if pair_mean is not None else None,
+        "prior_pair_max_amount": pair_max,
+        "prior_30d_count": float(pair_window_counts["30d"]),
+        "prior_30d_sum": pair_window_sums["30d"],
         "amt_z": amt_z,
         "amt_over_limit_ratio": amt_over_limit_ratio,
         "new_vendor": new_vendor,

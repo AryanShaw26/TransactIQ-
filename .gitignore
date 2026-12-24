@@ -20,3 +20,11 @@ services/api/openapi.json
 Version2A/
 Version2B/
 Version2C/
+TransactIQ Custom Dataset V1.2/
+custom-dataset/
+experiment6c_initial_codebase_audit.md
+experiment6c_vendor_invoice_implementation_spec.md
+review.md
+docs/
+check.ipynb
+ML_Model_Artifcats/

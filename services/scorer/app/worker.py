@@ -112,6 +112,7 @@ def process_message_batch(
     scored_topic: str = "txn.scored",
     dlq_topic: str = "txn.dlq",
     database_url: str | None = None,
+    model_registry: Any | None = None,
 ) -> tuple[int, int]:
     """Process a micro-batch of Kafka messages.
 
@@ -146,12 +147,40 @@ def process_message_batch(
         txn_id = str(ev["txn_id"])
         comp_settings = get_company_settings(rds, company_id, database_url)
 
-        feat_out = build_features(
-            rds,
-            ev,
-            approval_limit=comp_settings["approval_limit"],
-            timezone_name=comp_settings["timezone"],
-        )
+        try:
+            feat_out = build_features(
+                rds,
+                ev,
+                approval_limit=comp_settings["approval_limit"],
+                timezone_name=comp_settings["timezone"],
+            )
+        except Exception as exc:
+            log.warning(
+                "scorer.feature_generation_failed",
+                error_type=type(exc).__name__,
+            )
+            feat_out = {
+                "features": {
+                    "cnt_10m": 0.0,
+                    "cnt_1h": 0.0,
+                    "cnt_24h": 0.0,
+                    "sum_1h": 0.0,
+                    "amt_z": 0.0,
+                    "amt_over_limit_ratio": 0.0,
+                    "new_vendor": 0.0,
+                    "country_changed": 0.0,
+                    "hours_since_last": -1.0,
+                    "hour_local": 0.0,
+                    "is_weekend": 0.0,
+                    "vendor_cnt_24h": 0.0,
+                    "near_limit_cnt_1h": 0.0,
+                    "is_round_amount": 0.0,
+                    "dup_invoice": 0.0,
+                },
+                "vector": [0.0] * 15,
+                "duplicate_event": False,
+                "company_p95": None,
+            }
         result = score_event_rules_only(
             ev,
             feat_out["features"],
@@ -160,6 +189,29 @@ def process_message_batch(
             block_threshold=comp_settings["block_threshold"],
             company_p95=feat_out["company_p95"],
         )
+
+        shadow_prediction = None
+        if model_registry is not None:
+            event_type = str(ev.get("event_type") or ev.get("domain") or "").lower()
+            domain = None
+            if "card" in event_type:
+                domain = "card"
+            elif "expense" in event_type:
+                domain = "expense"
+            elif "vendor" in event_type or "invoice" in event_type:
+                domain = "invoice"
+            elif "payment" in event_type:
+                domain = "payment"
+            ml_features = ev.get("ml_features")
+            if domain is not None and isinstance(ml_features, dict):
+                try:
+                    shadow_prediction = model_registry.load(domain).predict(ml_features)
+                except Exception as exc:
+                    log.warning(
+                        "scorer.ml_shadow_failed",
+                        domain=domain,
+                        error_type=type(exc).__name__,
+                    )
 
         scored_at = time.time()
         ingested_at = float(ev.get("ingested_at") or scored_at)
@@ -177,7 +229,9 @@ def process_message_batch(
             "scored_at": scored_at,
             "latency_ms": latency_ms,
             "score_revision": result.score_revision,
-            "shadow_score": None,
+            "shadow_score": (
+                shadow_prediction["fraud_probability"] if shadow_prediction is not None else None
+            ),
         }
         key = f"{company_id}:{ev['employee_id']}".encode("utf-8")
         producer.produce(scored_topic, key=key, value=orjson.dumps(scored_event))
@@ -218,6 +272,16 @@ def run_worker() -> None:
 
     rules = load_rules_from_yaml(rules_path)
     rds = redis.Redis.from_url(redis_url, decode_responses=False)
+    model_registry = None
+    try:
+        from ml.inference.predictors import ModelRegistry
+
+        model_registry = ModelRegistry(
+            "/app/ML_Model_Artifcats",
+            "/app/custom-dataset/custom-dataset/data/splits",
+        )
+    except Exception as exc:
+        log.warning("scorer.ml_registry_unavailable", error_type=type(exc).__name__)
     producer = Producer({"bootstrap.servers": brokers, "linger.ms": 5, "acks": "1"})
     consumer = Consumer(
         {
@@ -262,6 +326,7 @@ def run_worker() -> None:
                 rules=rules,
                 producer=producer,
                 database_url=database_url,
+                model_registry=model_registry,
             )
             consumer.commit(asynchronous=False)
     finally:
