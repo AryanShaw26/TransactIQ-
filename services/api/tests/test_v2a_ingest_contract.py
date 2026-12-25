@@ -5,6 +5,7 @@ from pathlib import Path
 from uuid import uuid4
 
 import pytest
+import orjson
 from httpx import ASGITransport, AsyncClient
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -69,6 +70,33 @@ def _sample_event(**overrides):
     return ev
 
 
+def _vendor_invoice_event():
+    return _sample_event(
+        channel="invoice",
+        domain="vendor_invoice",
+        category="vendor_invoice",
+        vendor_id="V-INV-001",
+        invoice_id="INV-001",
+        invoice_number="SYN-INV-00000001",
+        vendor_onboarding_date="2025-12-01T00:00:00Z",
+        invoice_item_count=2,
+        invoice_total_quantity="3",
+        invoice_line_items=[
+            {
+                "quantity": "1",
+                "unit_price": "100.00",
+                "line_total": "100.00",
+            },
+            {
+                "quantity": "2",
+                "unit_price": "50.00",
+                "line_total": "100.00",
+            },
+        ],
+        invoice_total="200.00",
+    )
+
+
 @pytest.mark.asyncio
 async def test_ingest_contract_validation_auth_and_broker_failure() -> None:
     prod = FakeProducer()
@@ -122,3 +150,69 @@ async def test_ingest_contract_validation_auth_and_broker_failure() -> None:
         r_503 = await client.post("/v1/transactions", json=_sample_event(), headers={"X-API-Key": "valid-key"})
         assert r_503.status_code == 503
         assert r_503.json()["error"]["code"] == "unavailable"
+
+
+@pytest.mark.asyncio
+async def test_vendor_invoice_domain_payload_validation_and_tenant_identity() -> None:
+    prod = FakeProducer()
+    resolver = lambda k: "acme-demo" if k == "valid-key" else None
+    app = create_ingest_app(producer=prod, key_resolver=resolver)
+
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://ingest") as client:
+        valid = _vendor_invoice_event()
+        r_valid = await client.post(
+            "/v1/transactions",
+            json=valid,
+            headers={"X-API-Key": "valid-key"},
+        )
+        assert r_valid.status_code == 202
+        payload = orjson.loads(prod.published[0][2])
+        assert payload["company_id"] == "acme-demo"
+        assert payload["domain"] == "vendor_invoice"
+        assert payload["invoice_number"] == "SYN-INV-00000001"
+        assert len(payload["invoice_line_items"]) == 2
+        assert prod.published[0][1].startswith(b"acme-demo:V-INV-001:")
+        expected_key = b"acme-demo:V-INV-001:2026-12-16T06:00:00+00:00"
+        assert prod.published[0][1] == expected_key
+
+        peers = [_vendor_invoice_event(), _vendor_invoice_event()]
+        peer_batch = await client.post(
+            "/v1/transactions/batch",
+            json={"items": peers},
+            headers={"X-API-Key": "valid-key"},
+        )
+        assert peer_batch.status_code == 202
+        assert prod.published[-2][1] == expected_key
+        assert prod.published[-1][1] == expected_key
+
+        malformed = _vendor_invoice_event()
+        malformed["invoice_total"] = "999.00"
+        r_malformed = await client.post(
+            "/v1/transactions",
+            json=malformed,
+            headers={"X-API-Key": "valid-key"},
+        )
+        assert r_malformed.status_code == 422
+
+        mismatch = _vendor_invoice_event()
+        mismatch["company_id"] = "globex-corp"
+        r_mismatch = await client.post(
+            "/v1/transactions",
+            json=mismatch,
+            headers={"X-API-Key": "valid-key"},
+        )
+        assert r_mismatch.status_code == 422
+
+        legacy = _vendor_invoice_event()
+        legacy.pop("invoice_id")
+        legacy.pop("invoice_number")
+        legacy.pop("vendor_onboarding_date")
+        legacy.pop("invoice_line_items")
+        legacy.pop("invoice_total")
+        legacy.pop("domain")
+        r_legacy = await client.post(
+            "/v1/transactions",
+            json=legacy,
+            headers={"X-API-Key": "valid-key"},
+        )
+        assert r_legacy.status_code == 202

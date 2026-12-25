@@ -51,6 +51,46 @@ def test_missing_required_feature_is_rejected(registry: ModelRegistry) -> None:
         predictor.predict({"amount": 100.0})
 
 
+def test_infinite_numeric_feature_is_rejected(registry: ModelRegistry) -> None:
+    frame = pd.read_csv(
+        "custom-dataset/custom-dataset/data/splits/expense_claim/test_features.csv",
+        nrows=1,
+    )
+    frame["amount"] = float("inf")
+    with pytest.raises(PredictionError, match="infinite feature values"):
+        registry.load("expense").predict(frame)
+
+
+def test_offline_nullable_numeric_feature_remains_nan(registry: ModelRegistry) -> None:
+    frame = pd.read_csv(
+        "custom-dataset/custom-dataset/data/splits/expense_claim/test_features.csv",
+        nrows=1,
+    )
+    frame["employee_prior_avg_amount"] = float("nan")
+    predictor = registry.load("expense")
+    matrix = predictor.preprocess(frame)
+    column_index = predictor.feature_columns.index("employee_prior_avg_amount")
+    assert pd.isna(matrix[0, column_index])
+
+
+def test_non_finite_model_probability_is_rejected(
+    registry: ModelRegistry,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    predictor = registry.load("expense")
+    frame = pd.read_csv(
+        "custom-dataset/custom-dataset/data/splits/expense_claim/test_features.csv",
+        nrows=1,
+    )
+    monkeypatch.setattr(
+        predictor.model,
+        "predict_proba",
+        lambda _matrix: [[float("nan"), float("nan")]],
+    )
+    with pytest.raises(PredictionError, match="non-finite probabilities"):
+        predictor.predict(frame)
+
+
 def test_unseen_category_is_safe(registry: ModelRegistry) -> None:
     frame = pd.read_csv(
         "custom-dataset/custom-dataset/data/splits/expense_claim/test_features.csv",

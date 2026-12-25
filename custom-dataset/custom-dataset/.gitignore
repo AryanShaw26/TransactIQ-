@@ -1,0 +1,8 @@
+data/raw/*
+data/processed/*
+data/features/*
+data/splits/*
+reports/generated/*
+__pycache__/
+*.py[cod]
+.venv/

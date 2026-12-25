@@ -159,3 +159,53 @@ def test_pg_sink_upsert_and_alert_creation() -> None:
     assert "EXCLUDED.score_revision > transactions.score_revision" in conn.cur.calls[0][0]
     assert "ON CONFLICT (txn_id) DO NOTHING" in conn.cur.calls[1][0]
     assert conn.cur.calls[1][1][0]["severity"] == "HIGH"
+
+
+def test_pg_sink_persists_vendor_invoice_idempotently() -> None:
+    conn = FakeConn()
+    event = {
+        "txn_id": "33333333-3333-3333-3333-333333333333",
+        "company_id": "acme-demo",
+        "employee_id": "E-0001",
+        "vendor_id": "V-INV-001",
+        "category": "vendor_invoice",
+        "amount": "200.00",
+        "currency": "USD",
+        "country": "US",
+        "channel": "invoice",
+        "domain": "vendor_invoice",
+        "invoice_id": "INV-001",
+        "invoice_number": "SYN-INV-00000001",
+        "vendor_onboarding_date": "2025-12-01T00:00:00Z",
+        "invoice_total": "200.00",
+        "invoice_line_items": [
+            {
+                "quantity": "1",
+                "unit_price": "100.00",
+                "line_total": "100.00",
+            },
+            {
+                "quantity": "2",
+                "unit_price": "50.00",
+                "line_total": "100.00",
+            },
+        ],
+        "occurred_at": "2026-12-16T06:00:00Z",
+        "scored_at": 1765864801.0,
+        "decision": "APPROVE",
+        "risk_score": 0.10,
+        "score_revision": 1,
+    }
+
+    t_cnt, a_cnt = pg_sink_mod.write_batch(conn, [event])
+    assert t_cnt == 1
+    assert a_cnt == 0
+    sql_text = "\n".join(sql for sql, _ in conn.cur.calls)
+    assert "INSERT INTO vendors" in sql_text
+    assert "INSERT INTO vendor_invoices" in sql_text
+    assert "INSERT INTO vendor_invoice_items" in sql_text
+    assert "ON CONFLICT (invoice_id, company_id) DO NOTHING" in sql_text
+
+    item_calls = [rows for sql, rows in conn.cur.calls if "INSERT INTO vendor_invoice_items" in sql]
+    assert len(item_calls) == 1
+    assert len(item_calls[0]) == 2

@@ -1,0 +1,13 @@
+{
+    "domain": "card_transaction",
+    "model": "IsolationForest",
+    "dataset_version": "1.2",
+    "n_estimators": 300,
+    "threshold": 0.6628148245510572,
+    "validation_pr_auc": 0.29642224963045205,
+    "test_pr_auc": 0.2559144213286637,
+    "test_roc_auc": 0.7553713678263966,
+    "test_precision": 0.125635103926097,
+    "test_recall": 0.3718386876281613,
+    "test_f1": 0.18781287761090973
+}

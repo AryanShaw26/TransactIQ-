@@ -181,6 +181,52 @@ def process_message_batch(
                 "duplicate_event": False,
                 "company_p95": None,
             }
+        invoice_history_status = "NOT_APPLICABLE"
+        invoice_history = None
+        vendor_invoice_feature_status = "NOT_APPLICABLE"
+        vendor_invoice_features = None
+        ml_prediction_status = "NOT_APPLICABLE"
+        ml_prediction = None
+        event_domain = str(ev.get("domain") or ev.get("event_type") or "").lower()
+        is_invoice = event_domain == "vendor_invoice" or str(ev.get("channel") or "").lower() == "invoice"
+        if is_invoice:
+            try:
+                from transactiq_core.vendor_history import VendorHistoryStore
+
+                history_store = VendorHistoryStore(rds, database_url)
+                invoice_number = ev.get("invoice_number") or ev.get("invoice_no")
+                occurred_dt = datetime.fromisoformat(str(ev["occurred_at"]).replace("Z", "+00:00"))
+                if occurred_dt.tzinfo is None:
+                    occurred_dt = occurred_dt.replace(tzinfo=UTC)
+                invoice_history = history_store.get_history(
+                    company_id,
+                    str(ev["vendor_id"]),
+                    occurred_dt,
+                    invoice_number,
+                )
+                invoice_history_status = "AVAILABLE"
+                try:
+                    from transactiq_core.vendor_invoice_features import build_vendor_invoice_features
+
+                    vendor_invoice_features = build_vendor_invoice_features(
+                        ev,
+                        invoice_history,
+                        timezone_name=comp_settings["timezone"],
+                    )
+                    vendor_invoice_feature_status = "AVAILABLE"
+                except Exception as exc:
+                    vendor_invoice_feature_status = "UNAVAILABLE"
+                    ml_prediction_status = "FEATURE_ERROR"
+                    log.warning(
+                        "scorer.vendor_invoice_features_unavailable",
+                        error_type=type(exc).__name__,
+                    )
+            except Exception as exc:
+                invoice_history_status = "UNAVAILABLE"
+                log.warning(
+                    "scorer.invoice_history_unavailable",
+                    error_type=type(exc).__name__,
+                )
         result = score_event_rules_only(
             ev,
             feat_out["features"],
@@ -203,10 +249,20 @@ def process_message_batch(
             elif "payment" in event_type:
                 domain = "payment"
             ml_features = ev.get("ml_features")
+            if domain == "invoice" and vendor_invoice_features is not None:
+                ml_features = vendor_invoice_features
             if domain is not None and isinstance(ml_features, dict):
                 try:
                     shadow_prediction = model_registry.load(domain).predict(ml_features)
+                    ml_prediction_status = "SUCCESS"
+                    ml_prediction = (
+                        1
+                        if shadow_prediction["fraud_probability"]
+                        >= shadow_prediction["classification_threshold"]
+                        else 0
+                    )
                 except Exception as exc:
+                    ml_prediction_status = "INFERENCE_ERROR"
                     log.warning(
                         "scorer.ml_shadow_failed",
                         domain=domain,
@@ -232,6 +288,14 @@ def process_message_batch(
             "shadow_score": (
                 shadow_prediction["fraud_probability"] if shadow_prediction is not None else None
             ),
+            "invoice_history_status": invoice_history_status,
+            "feature_contract_version": (
+                "vendor-invoice-1.0"
+                if is_invoice
+                else None
+            ),
+            "ml_prediction_status": ml_prediction_status,
+            "ml_prediction": ml_prediction,
         }
         key = f"{company_id}:{ev['employee_id']}".encode("utf-8")
         producer.produce(scored_topic, key=key, value=orjson.dumps(scored_event))
@@ -280,6 +344,8 @@ def run_worker() -> None:
             "/app/ML_Model_Artifcats",
             "/app/custom-dataset/custom-dataset/data/splits",
         )
+        model_registry.load_all()
+        log.info("scorer.ml_registry_loaded", domains=4)
     except Exception as exc:
         log.warning("scorer.ml_registry_unavailable", error_type=type(exc).__name__)
     producer = Producer({"bootstrap.servers": brokers, "linger.ms": 5, "acks": "1"})

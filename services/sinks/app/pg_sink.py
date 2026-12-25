@@ -50,6 +50,48 @@ VALUES (%(company_id)s, %(txn_id)s, %(severity)s, 'OPEN', %(created_at)s)
 ON CONFLICT (txn_id) DO NOTHING
 """
 
+UPSERT_VENDOR_SQL = """
+INSERT INTO vendors (
+    vendor_id, company_id, name, country, category, onboarding_date
+) VALUES (
+    %(vendor_id)s, %(company_id)s, %(name)s, %(country)s, %(category)s, %(onboarding_date)s
+)
+ON CONFLICT (vendor_id, company_id) DO UPDATE SET
+    name = EXCLUDED.name,
+    country = EXCLUDED.country,
+    category = EXCLUDED.category,
+    onboarding_date = LEAST(vendors.onboarding_date, EXCLUDED.onboarding_date)
+"""
+
+UPSERT_VENDOR_INVOICE_SQL = """
+INSERT INTO vendor_invoices (
+    invoice_id, company_id, vendor_id, invoice_number, occurred_at, due_at,
+    total_amount, status, source_txn_id
+) VALUES (
+    %(invoice_id)s, %(company_id)s, %(vendor_id)s, %(invoice_number)s, %(occurred_at)s, %(due_at)s,
+    %(total_amount)s, %(status)s, %(source_txn_id)s
+)
+ON CONFLICT (invoice_id, company_id) DO NOTHING
+"""
+
+UPSERT_VENDOR_INVOICE_ITEM_SQL = """
+INSERT INTO vendor_invoice_items (
+    invoice_item_id, company_id, invoice_id, quantity, unit_price, line_total
+) VALUES (
+    %(invoice_item_id)s, %(company_id)s, %(invoice_id)s, %(quantity)s, %(unit_price)s, %(line_total)s
+)
+ON CONFLICT (invoice_item_id, company_id) DO NOTHING
+"""
+
+INSERT_HISTORY_PROCESSED_SQL = """
+INSERT INTO vendor_history_processed (
+    company_id, txn_id, domain, pre_event_snapshot
+) VALUES (
+    %(company_id)s, %(txn_id)s, 'vendor_invoice', %(pre_event_snapshot)s::jsonb
+)
+ON CONFLICT (company_id, txn_id) DO NOTHING
+"""
+
 
 def _epoch_or_iso(val: Any) -> datetime | None:
     if val is None:
@@ -97,6 +139,10 @@ def write_batch(conn: Any, events: list[dict[str, Any]]) -> tuple[int, int]:
     """Persist a batch of scored events and alerts inside one DB transaction."""
     txn_rows = [normalize_scored_event(ev) for ev in events]
     alert_rows = []
+    vendor_rows = []
+    invoice_rows = []
+    item_rows = []
+    processed_rows = []
     for row in txn_rows:
         decision = row["decision"]
         if decision in ("REVIEW", "BLOCK"):
@@ -109,11 +155,111 @@ def write_batch(conn: Any, events: list[dict[str, Any]]) -> tuple[int, int]:
                 }
             )
 
+    for ev in events:
+        domain = str(ev.get("domain") or "").lower()
+        if domain != "vendor_invoice" and str(ev.get("channel") or "").lower() != "invoice":
+            continue
+        invoice_id = ev.get("invoice_id")
+        invoice_number = ev.get("invoice_number")
+        invoice_total = ev.get("invoice_total")
+        onboarding = ev.get("vendor_onboarding_date")
+        line_items = ev.get("invoice_line_items") or []
+        if not invoice_id or not invoice_number or invoice_total is None or not onboarding:
+            continue
+
+        company_id = str(ev["company_id"])
+        vendor_id = str(ev["vendor_id"])
+        vendor_rows.append(
+            {
+                "vendor_id": vendor_id,
+                "company_id": company_id,
+                "name": f"Vendor {vendor_id}",
+                "country": ev.get("country"),
+                "category": ev.get("category"),
+                "onboarding_date": _epoch_or_iso(onboarding),
+            }
+        )
+        invoice_rows.append(
+            {
+                "invoice_id": invoice_id,
+                "company_id": company_id,
+                "vendor_id": vendor_id,
+                "invoice_number": invoice_number,
+                "occurred_at": _epoch_or_iso(ev["occurred_at"]),
+                "due_at": _epoch_or_iso(ev.get("due_at")),
+                "total_amount": Decimal(str(invoice_total)),
+                "status": "submitted",
+                "source_txn_id": ev["txn_id"],
+            }
+        )
+        for index, item in enumerate(line_items, start=1):
+            item_rows.append(
+                {
+                    "invoice_item_id": f"{invoice_id}-{index:04d}",
+                    "company_id": company_id,
+                    "invoice_id": invoice_id,
+                    "quantity": Decimal(str(item["quantity"])),
+                    "unit_price": Decimal(str(item["unit_price"])),
+                    "line_total": Decimal(str(item["line_total"])),
+                }
+            )
+        processed_rows.append(
+            {
+                "company_id": company_id,
+                "txn_id": ev["txn_id"],
+                "pre_event_snapshot": json.dumps(
+                    {
+                        "invoice_id": invoice_id,
+                        "invoice_number": invoice_number,
+                        "occurred_at": ev["occurred_at"],
+                    },
+                    sort_keys=True,
+                ),
+            }
+        )
+
     with conn.cursor() as cur:
         cur.executemany(UPSERT_TXN_SQL, txn_rows)
+        if vendor_rows:
+            cur.executemany(UPSERT_VENDOR_SQL, vendor_rows)
+        if invoice_rows:
+            cur.executemany(UPSERT_VENDOR_INVOICE_SQL, invoice_rows)
+        if item_rows:
+            cur.executemany(UPSERT_VENDOR_INVOICE_ITEM_SQL, item_rows)
+        if processed_rows:
+            cur.executemany(INSERT_HISTORY_PROCESSED_SQL, processed_rows)
         if alert_rows:
             cur.executemany(INSERT_ALERT_SQL, alert_rows)
     conn.commit()
+
+    if invoice_rows:
+        try:
+            import redis
+
+            from transactiq_core.vendor_history import VendorHistoryStore
+
+            redis_url = os.environ.get("REDIS_URL", "redis://redis:6379")
+            database_url = os.environ.get("DATABASE_URL")
+            rds = redis.Redis.from_url(redis_url, decode_responses=False)
+            store = VendorHistoryStore(rds, database_url)
+            seen_vendors = {
+                (row["company_id"], row["vendor_id"], row["invoice_number"], row["occurred_at"])
+                for row in invoice_rows
+            }
+            for company_id, vendor_id, invoice_number, occurred_at in seen_vendors:
+                occurred_dt = _epoch_or_iso(occurred_at)
+                if occurred_dt is not None:
+                    store.get_history(
+                        company_id,
+                        vendor_id,
+                        occurred_dt,
+                        invoice_number,
+                    )
+        except Exception as exc:
+            log.warning(
+                "pg_sink.invoice_history_cache_failed",
+                error_type=type(exc).__name__,
+            )
 
     PG_SINK_TXNS_TOTAL.inc(len(txn_rows))
     if alert_rows:

@@ -1,0 +1,16 @@
+{
+    "domain": "card_transaction",
+    "model": "XGBoost",
+    "version": "1.0",
+    "dataset_version": "1.2",
+    "best_iteration": 144,
+    "best_threshold": 0.9380286335945129,
+    "scale_pos_weight": 58.464561403508775,
+    "feature_count": 103,
+    "validation_pr_auc": 0.7618662421711324,
+    "test_pr_auc": 0.7634003544017819,
+    "test_roc_auc": 0.8844995855573314,
+    "test_precision": 0.9608378870673953,
+    "test_recall": 0.721120984278879,
+    "test_f1": 0.8238969152674737
+}

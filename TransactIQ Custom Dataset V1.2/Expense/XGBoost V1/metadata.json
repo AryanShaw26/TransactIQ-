@@ -1,0 +1,16 @@
+{
+    "domain": "expense_claim",
+    "model": "XGBoost",
+    "version": "1.0",
+    "dataset_version": "1.2",
+    "best_iteration": 0,
+    "best_threshold": 0.524975597858429,
+    "scale_pos_weight": 131.57358490566037,
+    "feature_count": 30,
+    "validation_pr_auc": 0.5112178684931178,
+    "test_pr_auc": 0.5054649654797545,
+    "test_roc_auc": 0.7360229014898959,
+    "test_precision": 1.0,
+    "test_recall": 0.5,
+    "test_f1": 0.6666666666666666
+}

@@ -125,6 +125,11 @@ def _error_response(http_status: int, code: str, message: str, details: list[dic
 
 
 def _serialize_event(ev: TransactionEventIn, company_id: str, ingested_at: float) -> bytes:
+    domain = ev.domain or ("vendor_invoice" if ev.channel == "invoice" else ev.channel)
+    if domain == "reimbursement":
+        domain = "expense"
+    if domain == "payroll":
+        domain = "payment"
     payload = {
         "txn_id": str(ev.txn_id),
         "company_id": company_id,
@@ -135,7 +140,22 @@ def _serialize_event(ev: TransactionEventIn, company_id: str, ingested_at: float
         "currency": ev.currency,
         "country": ev.country,
         "channel": ev.channel,
+        "domain": domain,
         "invoice_no": ev.invoice_no,
+        "invoice_id": ev.invoice_id,
+        "invoice_number": ev.invoice_number,
+        "vendor_onboarding_date": ev.vendor_onboarding_date.isoformat() if ev.vendor_onboarding_date else None,
+        "invoice_item_count": ev.invoice_item_count,
+        "invoice_total_quantity": str(ev.invoice_total_quantity) if ev.invoice_total_quantity is not None else None,
+        "invoice_line_items": [
+            {
+                "quantity": str(item.quantity),
+                "unit_price": str(item.unit_price),
+                "line_total": str(item.line_total),
+            }
+            for item in (ev.invoice_line_items or [])
+        ],
+        "invoice_total": str(ev.invoice_total) if ev.invoice_total is not None else None,
         "occurred_at": ev.occurred_at.isoformat(),
         "approver_id": ev.approver_id,
         "vendor_gstin": ev.vendor_gstin,
@@ -219,7 +239,12 @@ def create_app(
         try:
             prod = get_producer()
             for ev in events:
-                key = f"{company_id}:{ev.employee_id}".encode("utf-8")
+                if ev.domain == "vendor_invoice" or ev.channel == "invoice":
+                    key = (
+                        f"{company_id}:{ev.vendor_id}:{ev.occurred_at.isoformat()}"
+                    ).encode("utf-8")
+                else:
+                    key = f"{company_id}:{ev.employee_id}".encode("utf-8")
                 prod.publish(raw_topic, key, _serialize_event(ev, company_id, now_epoch))
             remaining = prod.flush(5.0)
             if remaining > 0:

@@ -1,0 +1,10 @@
+seed: 42
+generator_version: 1.2.0
+period_start: '2025-01-01T00:00:00'
+period_end: '2025-12-31T23:59:59'
+counts: {companies: 4, departments: 12, employees: 80, vendors: 30, corporate_cards: 60, card_transactions: 600, expense_claims: 120, expense_items: 240, vendor_invoices: 120, invoice_items: 300, payments: 180}
+fraud: {target_prevalence: 0.08, case_rate: 0.0456, scenario_weights: {F01: 1, F02: 1, F03: 2, F04: 2, F05: 2, F06: 2, F07: 3, F08: 1, F09: 2, F10: 2, F11: 2, F12: 1, F13: 3, F14: 2, F15: 2}, severity: [low, medium, high, critical]}
+exports: {csv: true, parquet: true}
+split_ratios: {train: 0.70, validation: 0.15, test: 0.15}
+company_holdout: true
+batch_size: 1000

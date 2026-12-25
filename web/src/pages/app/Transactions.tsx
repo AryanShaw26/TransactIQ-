@@ -325,12 +325,13 @@ export function Transactions() {
                         ? selectedTxn.rule_score.toFixed(2)
                         : "—"}
                     </dd>
-                    <dt className="text-text-muted">ML score</dt>
+                    <dt className="text-text-muted">ML shadow score</dt>
                     <dd className="text-text-secondary">
-                      {selectedTxn.ml_score !== null && selectedTxn.ml_score !== undefined ? (
-                        <span className="mono">{selectedTxn.ml_score.toFixed(2)}</span>
+                      {selectedTxn.shadow_score !== null &&
+                      selectedTxn.shadow_score !== undefined ? (
+                        <span className="mono">{selectedTxn.shadow_score.toFixed(2)}</span>
                       ) : (
-                        "Not used — rules-only mode"
+                        "Unavailable — rules remain authoritative"
                       )}
                     </dd>
                     <dt className="text-text-muted">Amount</dt>

@@ -1,0 +1,420 @@
+{
+  "companies": {
+    "columns": {
+      "company_id": [
+        "str"
+      ],
+      "name": [
+        "str"
+      ],
+      "industry": [
+        "str"
+      ],
+      "country": [
+        "str"
+      ],
+      "base_currency": [
+        "str"
+      ],
+      "created_at": [
+        "str"
+      ]
+    },
+    "rows": 20
+  },
+  "departments": {
+    "columns": {
+      "department_id": [
+        "str"
+      ],
+      "company_id": [
+        "str"
+      ],
+      "name": [
+        "str"
+      ],
+      "budget": [
+        "float"
+      ]
+    },
+    "rows": 200
+  },
+  "employees": {
+    "columns": {
+      "employee_id": [
+        "str"
+      ],
+      "company_id": [
+        "str"
+      ],
+      "department_id": [
+        "str"
+      ],
+      "role": [
+        "str"
+      ],
+      "salary_band": [
+        "str"
+      ],
+      "home_country": [
+        "str"
+      ],
+      "joining_date": [
+        "str"
+      ],
+      "approval_limit": [
+        "float",
+        "int"
+      ],
+      "status": [
+        "str"
+      ]
+    },
+    "rows": 2000
+  },
+  "vendors": {
+    "columns": {
+      "vendor_id": [
+        "str"
+      ],
+      "name": [
+        "str"
+      ],
+      "country": [
+        "str"
+      ],
+      "category": [
+        "str"
+      ],
+      "synthetic_tax_id": [
+        "str"
+      ],
+      "created_at": [
+        "str"
+      ]
+    },
+    "rows": 500
+  },
+  "company_vendors": {
+    "columns": {
+      "company_vendor_id": [
+        "str"
+      ],
+      "company_id": [
+        "str"
+      ],
+      "vendor_id": [
+        "str"
+      ],
+      "onboarding_date": [
+        "str"
+      ],
+      "risk_status": [
+        "str"
+      ],
+      "payment_terms": [
+        "int"
+      ]
+    },
+    "rows": 800
+  },
+  "corporate_cards": {
+    "columns": {
+      "card_id": [
+        "str"
+      ],
+      "company_id": [
+        "str"
+      ],
+      "employee_id": [
+        "str"
+      ],
+      "card_limit": [
+        "int"
+      ],
+      "card_type": [
+        "str"
+      ],
+      "issue_date": [
+        "str"
+      ],
+      "status": [
+        "str"
+      ]
+    },
+    "rows": 2500
+  },
+  "card_transactions": {
+    "columns": {
+      "transaction_id": [
+        "str"
+      ],
+      "company_id": [
+        "str"
+      ],
+      "employee_id": [
+        "str"
+      ],
+      "card_id": [
+        "str"
+      ],
+      "card_limit": [
+        "int"
+      ],
+      "approval_limit": [
+        "int"
+      ],
+      "cardholder_employee_id": [
+        "str"
+      ],
+      "cardholder_mismatch": [
+        "int"
+      ],
+      "vendor_id": [
+        "str"
+      ],
+      "merchant_country": [
+        "str"
+      ],
+      "amount": [
+        "float"
+      ],
+      "currency": [
+        "str"
+      ],
+      "timestamp": [
+        "str"
+      ],
+      "category": [
+        "str"
+      ],
+      "status": [
+        "str"
+      ]
+    },
+    "rows": 605264
+  },
+  "expense_claims": {
+    "columns": {
+      "claim_id": [
+        "str"
+      ],
+      "company_id": [
+        "str"
+      ],
+      "employee_id": [
+        "str"
+      ],
+      "claim_date": [
+        "str"
+      ],
+      "total_amount": [
+        "float"
+      ],
+      "status": [
+        "str"
+      ]
+    },
+    "rows": 100376
+  },
+  "expense_items": {
+    "columns": {
+      "item_id": [
+        "str"
+      ],
+      "claim_id": [
+        "str"
+      ],
+      "category": [
+        "str"
+      ],
+      "amount": [
+        "float"
+      ],
+      "description": [
+        "str"
+      ],
+      "receipt_reference": [
+        "str"
+      ]
+    },
+    "rows": 200752
+  },
+  "vendor_invoices": {
+    "columns": {
+      "invoice_id": [
+        "str"
+      ],
+      "company_id": [
+        "str"
+      ],
+      "vendor_id": [
+        "str"
+      ],
+      "vendor_onboarding_date": [
+        "str"
+      ],
+      "invoice_number": [
+        "str"
+      ],
+      "invoice_date": [
+        "str"
+      ],
+      "due_date": [
+        "str"
+      ],
+      "total_amount": [
+        "float"
+      ],
+      "status": [
+        "str"
+      ]
+    },
+    "rows": 100376
+  },
+  "invoice_items": {
+    "columns": {
+      "item_id": [
+        "str"
+      ],
+      "invoice_id": [
+        "str"
+      ],
+      "description": [
+        "str"
+      ],
+      "quantity": [
+        "int"
+      ],
+      "unit_price": [
+        "float"
+      ],
+      "line_total": [
+        "float"
+      ]
+    },
+    "rows": 250938
+  },
+  "payments": {
+    "columns": {
+      "payment_id": [
+        "str"
+      ],
+      "company_id": [
+        "str"
+      ],
+      "employee_id": [
+        "str"
+      ],
+      "beneficiary_type": [
+        "str"
+      ],
+      "beneficiary_id": [
+        "str"
+      ],
+      "payment_type": [
+        "str"
+      ],
+      "amount": [
+        "float"
+      ],
+      "currency": [
+        "str"
+      ],
+      "payment_date": [
+        "str"
+      ],
+      "reference_type": [
+        "str"
+      ],
+      "reference_id": [
+        "str"
+      ],
+      "status": [
+        "str"
+      ]
+    },
+    "rows": 152632
+  },
+  "approvals": {
+    "columns": {
+      "approval_id": [
+        "str"
+      ],
+      "company_id": [
+        "str"
+      ],
+      "record_type": [
+        "str"
+      ],
+      "record_id": [
+        "str"
+      ],
+      "approver_employee_id": [
+        "str"
+      ],
+      "decision": [
+        "str"
+      ],
+      "timestamp": [
+        "str"
+      ]
+    },
+    "rows": 239897
+  },
+  "fraud_cases": {
+    "columns": {
+      "case_id": [
+        "str"
+      ],
+      "company_id": [
+        "str"
+      ],
+      "category": [
+        "str"
+      ],
+      "severity": [
+        "str"
+      ],
+      "status": [
+        "str"
+      ],
+      "opened_at": [
+        "str"
+      ]
+    },
+    "rows": 10526
+  },
+  "fraud_labels": {
+    "columns": {
+      "label_id": [
+        "str"
+      ],
+      "company_id": [
+        "str"
+      ],
+      "record_type": [
+        "str"
+      ],
+      "record_id": [
+        "str"
+      ],
+      "is_fraud": [
+        "int"
+      ],
+      "fraud_category": [
+        "str"
+      ],
+      "fraud_severity": [
+        "str"
+      ],
+      "fraud_case_id": [
+        "str"
+      ],
+      "label_source": [
+        "str"
+      ]
+    },
+    "rows": 19174
+  }
+}

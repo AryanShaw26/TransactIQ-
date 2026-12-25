@@ -184,16 +184,29 @@ class DomainPredictor:
             for column in missing:
                 expanded[column] = 0.0
 
-        return expanded.reindex(columns=self.feature_columns).to_numpy(dtype=np.float64)
+        try:
+            matrix = expanded.reindex(columns=self.feature_columns).to_numpy(dtype=np.float64)
+        except (TypeError, ValueError) as exc:
+            raise PredictionError(f"{self.domain}: features must be numeric") from exc
+        if np.isinf(matrix).any():
+            raise PredictionError(f"{self.domain}: infinite feature values are not supported")
+        return matrix
 
     def predict(self, features: Mapping[str, Any] | pd.DataFrame) -> dict[str, Any]:
+        if isinstance(features, pd.DataFrame) and len(features) != 1:
+            raise PredictionError("a single prediction requires exactly one feature row")
         matrix = self.preprocess(features)
         started = time.perf_counter()
-        probabilities = self.model.predict_proba(matrix)[:, 1]
+        raw_probabilities = np.asarray(self.model.predict_proba(matrix), dtype=np.float64)
         latency_ms = (time.perf_counter() - started) * 1000.0
-        if len(probabilities) != 1:
-            raise PredictionError("a single prediction requires exactly one feature row")
-        probability = float(np.clip(probabilities[0], 0.0, 1.0))
+        classes = list(self.model.classes_)
+        if classes != [0, 1] or raw_probabilities.shape != (1, 2):
+            raise PredictionError(f"{self.domain}: model returned an invalid binary probability shape")
+        if not np.isfinite(raw_probabilities).all():
+            raise PredictionError(f"{self.domain}: model returned non-finite probabilities")
+        if ((raw_probabilities < 0.0) | (raw_probabilities > 1.0)).any():
+            raise PredictionError(f"{self.domain}: model probabilities are outside [0, 1]")
+        probability = float(raw_probabilities[0, 1])
         risk_level, decision = self.policy.decide(probability)
         return {
             "domain": self.domain,
