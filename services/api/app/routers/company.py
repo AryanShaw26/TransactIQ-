@@ -3,10 +3,10 @@ import secrets
 from uuid import UUID
 from zoneinfo import available_timezones
 
+import structlog
 from fastapi import APIRouter, Depends, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
-import structlog
 
 from app.db import get_session
 from app.deps import CurrentUser, current_user, get_redis, require_active_org_user, require_org_admin
@@ -23,6 +23,7 @@ from app.schemas.company import (
     CreateApiKeyRequest,
     UpdateCompanySettingsRequest,
 )
+from app.services.cache import SETTINGS_CACHE_TTL, cache_key, cached, invalidate_company
 from app.services.tokens import utcnow
 
 router = APIRouter(prefix="/company", tags=["company"])
@@ -39,19 +40,26 @@ _VALID_TIMEZONES = available_timezones()
 async def get_company_settings(
     user: CurrentUser = Depends(require_active_org_user),
     session: AsyncSession = Depends(get_session),
+    rds=Depends(get_redis),
 ) -> CompanySettingsOut:
     assert user.company_id is not None
-    row = await session.get(CompanySettings, user.company_id)
-    if row is None:
-        raise not_found("Company settings not found.")
-    return CompanySettingsOut(
-        company_id=row.company_id,
-        approval_limit=row.approval_limit,
-        review_threshold=row.review_threshold,
-        block_threshold=row.block_threshold,
-        timezone=row.timezone,
-        updated_at=row.updated_at,
-    )
+    key = cache_key(rds, user.company_id, "settings")
+
+    async def _load() -> dict:
+        row = await session.get(CompanySettings, user.company_id)
+        if row is None:
+            raise not_found("Company settings not found.")
+        return CompanySettingsOut(
+            company_id=row.company_id,
+            approval_limit=row.approval_limit,
+            review_threshold=row.review_threshold,
+            block_threshold=row.block_threshold,
+            timezone=row.timezone,
+            updated_at=row.updated_at,
+        ).model_dump(mode="json")
+
+    data = await cached(rds, key, SETTINGS_CACHE_TTL, _load)
+    return CompanySettingsOut.model_validate(data)
 
 
 @router.patch(
@@ -64,6 +72,7 @@ async def update_company_settings(
     body: UpdateCompanySettingsRequest,
     user: CurrentUser = Depends(require_org_admin),
     session: AsyncSession = Depends(get_session),
+    rds=Depends(get_redis),
 ) -> CompanySettingsOut:
     assert user.company_id is not None
     row = await session.get(CompanySettings, user.company_id)
@@ -97,6 +106,7 @@ async def update_company_settings(
     row.timezone = new_tz
     row.updated_at = utcnow()
     await session.commit()
+    invalidate_company(rds, user.company_id)
 
     return CompanySettingsOut(
         company_id=row.company_id,

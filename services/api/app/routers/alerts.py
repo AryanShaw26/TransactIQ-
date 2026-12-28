@@ -1,10 +1,11 @@
 from fastapi import APIRouter, Depends, Query, Response
 
 from app.data.provider import DataProvider, UserRef
-from app.deps import CurrentUser, get_provider, require_finance_or_admin, set_data_source_header
+from app.deps import CurrentUser, get_provider, get_redis, require_finance_or_admin, set_data_source_header
 from app.errors import not_found
 from app.schemas.alert import AlertListResponse, AlertOut, UpdateAlertRequest
 from app.schemas.common import ERROR_RESPONSES, AlertStatus, Severity
+from app.services.cache import invalidate_company
 
 router = APIRouter(prefix="/alerts", tags=["alerts"])
 
@@ -61,6 +62,7 @@ async def update_alert(
     response: Response,
     user: CurrentUser = Depends(require_finance_or_admin),
     provider: DataProvider = Depends(get_provider),
+    rds=Depends(get_redis),
 ) -> AlertOut:
     assert user.company_id is not None
     set_data_source_header(response, provider)
@@ -73,4 +75,5 @@ async def update_alert(
     )
     if updated is None:
         raise not_found("Alert not found.")
+    invalidate_company(rds, user.company_id)
     return updated

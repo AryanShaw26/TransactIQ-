@@ -83,6 +83,38 @@ flows require Docker Desktop to be running.
 
 Version 1 does not ingest live transactions, run Redpanda/Kafka or Redis, execute ML/rule scoring, or run the Attack Simulator. Those capabilities arrive in Versions 2 and 3.
 
+## Host PostgreSQL 18 setup (recommended local dev)
+
+By default, `docker-compose.yml` no longer starts a `postgres` container (it is kept behind the `localdb` profile for clean clones/CI).
+
+1. Prepare the `transactiq` role, `transactiq` and `transactiq_test` databases, `pg_hba.conf`, and firewall on your host PostgreSQL 18 server (see the Database Migration Guide).
+2. Set your local `.env`:
+
+   ```dotenv
+   DATABASE_URL=postgresql+psycopg://transactiq:<PASSWORD>@host.docker.internal:5432/transactiq
+   TEST_DATABASE_URL=postgresql+psycopg://transactiq:<PASSWORD>@host.docker.internal:5432/transactiq_test
+   REDIS_PASSWORD=<LONG_RANDOM_VALUE>
+   REDIS_URL=redis://:<LONG_RANDOM_VALUE>@redis:6379/0
+   DB_POOL_SIZE=5
+   DB_MAX_OVERFLOW=5
+   ```
+
+3. Run migrations **once** as a separate step (never inside API replica startup):
+
+   ```bash
+   docker compose build api
+   docker compose run --rm api sh -c "python scripts/wait_for_db.py && alembic upgrade head"
+   ```
+
+4. Start services (with nginx `gateway` publishing `:8001` so `--scale api=3` works):
+
+   ```bash
+   docker compose up -d redis api gateway web
+   docker compose up -d --scale api=3
+   ```
+
+To use the containerised database instead: `docker compose --profile localdb up -d postgres`.
+
 ## Troubleshooting
 
 - **Compose cannot find `.env`:** copy `.env.example` to `.env`, then set `JWT_SECRET` before `make up`.

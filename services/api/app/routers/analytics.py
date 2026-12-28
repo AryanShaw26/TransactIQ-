@@ -3,7 +3,7 @@ from typing import Literal
 from fastapi import APIRouter, Depends, Query, Response
 
 from app.data.provider import DataProvider
-from app.deps import CurrentUser, get_provider, require_finance_or_admin, set_data_source_header
+from app.deps import CurrentUser, get_provider, get_redis, require_finance_or_admin, set_data_source_header
 from app.schemas.analytics import (
     AnalyticsByCategoryOut,
     AnalyticsSummaryOut,
@@ -11,6 +11,7 @@ from app.schemas.analytics import (
     AnalyticsTopRiskOut,
 )
 from app.schemas.common import ERROR_RESPONSES, Window
+from app.services.cache import ANALYTICS_CACHE_TTL, cache_key, cached
 
 router = APIRouter(prefix="/analytics", tags=["analytics"])
 
@@ -26,10 +27,18 @@ async def summary(
     window: Window = Query(default="24h"),
     user: CurrentUser = Depends(require_finance_or_admin),
     provider: DataProvider = Depends(get_provider),
+    rds=Depends(get_redis),
 ) -> AnalyticsSummaryOut:
     assert user.company_id is not None
     set_data_source_header(response, provider)
-    return await provider.summary(user.company_id, window)
+    key = cache_key(rds, user.company_id, "summary", window)
+
+    async def _load() -> dict:
+        res = await provider.summary(user.company_id, window)
+        return res.model_dump(mode="json")
+
+    data = await cached(rds, key, ANALYTICS_CACHE_TTL, _load)
+    return AnalyticsSummaryOut.model_validate(data)
 
 
 @router.get(

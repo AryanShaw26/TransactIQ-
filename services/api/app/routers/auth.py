@@ -29,8 +29,8 @@ from app.services.ratelimit import client_ip, limiter, rate_limit
 router = APIRouter(prefix="/auth", tags=["auth"])
 
 
-def _check_limit(name: str, key: str, limit: int, window_s: int) -> None:
-    ok, retry_after = limiter.hit(f"{name}:{key}", limit, window_s)
+def _check_limit(name: str, key: str, limit: int, window_s: int, *, fail_closed: bool = False) -> None:
+    ok, retry_after = limiter.hit(f"{name}:{key}", limit, window_s, fail_closed=fail_closed)
     if not ok:
         raise rate_limited(retry_after)
 
@@ -81,7 +81,7 @@ async def login(
 ) -> AuthResponse:
     ip = client_ip(request)
     norm_email = str(body.email).strip().lower()
-    _check_limit("login", f"{ip}:{norm_email}", 10, 900)
+    _check_limit("login", f"{ip}:{norm_email}", 10, 900, fail_closed=True)
 
     auth_resp, raw_refresh, session_exp = await auth_service.login_user(
         session,

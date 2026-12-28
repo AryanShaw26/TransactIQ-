@@ -12,6 +12,8 @@ class Settings(BaseSettings):
     environment: Literal["development", "test", "production"] = "development"
     database_url: str = "postgresql+psycopg://transactiq:transactiq@postgres:5432/transactiq"
     test_database_url: str = "postgresql+psycopg://transactiq:transactiq@postgres:5432/transactiq_test"
+    db_pool_size: int = 5
+    db_max_overflow: int = 5
     jwt_secret: SecretStr
     jwt_issuer: str = "transactiq"
     jwt_audience: str = "transactiq-web"
