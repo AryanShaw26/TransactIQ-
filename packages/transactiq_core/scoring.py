@@ -28,6 +28,11 @@ def score_event_rules_only(
     block_threshold: float = DEFAULT_BLOCK_THRESHOLD,
     company_p95: float | None = None,
 ) -> ScoringResult:
+    if not (0.0 < float(review_threshold) < float(block_threshold) <= 1.0):
+        raise ValueError(
+            f"Invalid thresholds: review={review_threshold}, block={block_threshold} "
+            "(expected 0 < review < block <= 1)"
+        )
     hits = []
     ctx = {"company_p95": company_p95}
     r1_hit = False

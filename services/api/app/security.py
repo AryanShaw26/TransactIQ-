@@ -17,7 +17,7 @@ def set_refresh_cookie(resp: Response, raw: str, session_expires_at: datetime, s
         max_age=remaining,
         httponly=True,
         secure=settings.cookie_secure,
-        samesite="lax",
+        samesite=settings.cookie_samesite,
         path="/v1/auth",
     )
 
@@ -28,7 +28,7 @@ def clear_refresh_cookie(resp: Response, settings: Settings) -> None:
         path="/v1/auth",
         secure=settings.cookie_secure,
         httponly=True,
-        samesite="lax",
+        samesite=settings.cookie_samesite,
     )
 
 

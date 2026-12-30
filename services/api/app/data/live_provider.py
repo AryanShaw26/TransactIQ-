@@ -472,7 +472,25 @@ class LiveProvider:
             from confluent_kafka import Consumer, ConsumerGroupTopicPartitions, TopicPartition
             from confluent_kafka.admin import AdminClient
 
-            admin = AdminClient({"bootstrap.servers": settings.kafka})
+            kafka_config: dict[str, Any] = {
+                "bootstrap.servers": settings.kafka,
+                "security.protocol": settings.kafka_security_protocol,
+            }
+            if settings.kafka_security_protocol.upper() != "PLAINTEXT":
+                kafka_config.update(
+                    {
+                        "sasl.mechanism": settings.kafka_sasl_mechanism,
+                        "sasl.username": settings.kafka_sasl_username,
+                        "sasl.password": (
+                            settings.kafka_sasl_password.get_secret_value()
+                            if settings.kafka_sasl_password
+                            else None
+                        ),
+                    }
+                )
+                if settings.kafka_ssl_ca_location:
+                    kafka_config["ssl.ca.location"] = settings.kafka_ssl_ca_location
+            admin = AdminClient(kafka_config)
             md = admin.list_topics(timeout=1.5)
             tps = [
                 TopicPartition(topic, p_id)
@@ -482,7 +500,13 @@ class LiveProvider:
             ]
             if tps:
                 total_lag = 0
-                c = Consumer({"bootstrap.servers": settings.kafka, "group.id": "stats-probe", "enable.auto.commit": False})
+                c = Consumer(
+                    {
+                        **kafka_config,
+                        "group.id": "stats-probe",
+                        "enable.auto.commit": False,
+                    }
+                )
                 highs = {tp: c.get_watermark_offsets(tp, timeout=1.0)[1] for tp in tps}
                 c.close()
                 for group in ("scorer", "pg"):

@@ -98,8 +98,15 @@ def build_features(
     vendor_id = str(event["vendor_id"])
     txn_id = str(event["txn_id"])
     amount = float(event["amount"])
-    country = str(event.get("country") or "IN").upper()
-    invoice_no = event.get("invoice_no")
+    country_raw = event.get("country")
+    country_clean = str(country_raw).strip().upper() if country_raw is not None else ""
+    has_valid_country = len(country_clean) == 2 and country_clean.isalpha()
+    country = country_clean if has_valid_country else ""
+
+    invoice_raw = event.get("invoice_no")
+    invoice_canonical = str(invoice_raw).strip().upper() if invoice_raw is not None else ""
+    if not invoice_canonical:
+        invoice_canonical = ""
     occurred_dt = _parse_occurred_at(event["occurred_at"])
     ts = occurred_dt.timestamp()
 
@@ -122,7 +129,7 @@ def build_features(
     pair_vel_key = f"pairvel:{company_id}:{emp_id}:{vendor_id}"
     vendors_key = f"vendors:{company_id}:{emp_id}"
     last_key = f"last:{company_id}:{emp_id}"
-    inv_key = f"inv:{company_id}:{vendor_id}:{invoice_no}" if invoice_no else None
+    inv_key = f"inv:{company_id}:{vendor_id}:{invoice_canonical}" if invoice_canonical else None
 
     # Deduplicate BEFORE mutating state
     is_new_event = bool(rds.set(seen_key, "1", nx=True, ex=SEEN_TTL_SECONDS))
@@ -241,13 +248,14 @@ def build_features(
     # Vendor novelty
     new_vendor = 0.0 if bool(is_known_vendor) else 1.0
 
-    # Last transaction travel / recency
+    # Last transaction travel / recency (strictly prior events only; ignore missing/invalid country)
     last_map = {_decode(k): _decode(v) for k, v in (raw_last or {}).items()}
     last_ts = float(last_map["ts"]) if "ts" in last_map else None
-    last_country = last_map.get("country")
-    if last_ts is not None:
-        hours_since_last = round(max(0.0, (ts - last_ts) / 3600.0), 4)
-        country_changed = 1.0 if (last_country and last_country != country) else 0.0
+    last_country = str(last_map.get("country") or "").strip().upper()
+    last_country_valid = len(last_country) == 2 and last_country.isalpha()
+    if last_ts is not None and last_ts < ts:
+        hours_since_last = round((ts - last_ts) / 3600.0, 4)
+        country_changed = 1.0 if (has_valid_country and last_country_valid and last_country != country) else 0.0
     else:
         hours_since_last = -1.0
         country_changed = 0.0
@@ -304,7 +312,13 @@ def build_features(
         wpipe.hset(vendor_stats_key, mapping={"n": str(vendor_new_n), "mean": f"{vendor_new_mean:.6f}", "max": f"{vendor_new_max:.6f}", "ts": f"{ts:.3f}"})
         wpipe.hset(pair_stats_key, mapping={"n": str(pair_new_n), "mean": f"{pair_new_mean:.6f}", "max": f"{pair_new_max:.6f}", "ts": f"{ts:.3f}"})
         wpipe.sadd(vendors_key, vendor_id)
-        wpipe.hset(last_key, mapping={"ts": f"{ts:.3f}", "country": country})
+        if last_ts is None or ts >= last_ts:
+            last_mapping = {"ts": f"{ts:.3f}"}
+            if has_valid_country:
+                last_mapping["country"] = country
+            elif last_country_valid:
+                last_mapping["country"] = last_country
+            wpipe.hset(last_key, mapping=last_mapping)
         wpipe.execute()
 
     features: dict[str, Any] = {

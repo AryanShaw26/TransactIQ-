@@ -32,16 +32,24 @@ class KafkaEventProducer:
     def __init__(self, brokers: str) -> None:
         from confluent_kafka import Producer
 
-        self._producer = Producer(
-            {
-                "bootstrap.servers": brokers,
-                "linger.ms": 5,
-                "batch.num.messages": 1000,
-                "queue.buffering.max.messages": 100000,
-                "compression.type": "lz4",
-                "acks": "1",
-            }
-        )
+        kafka_config: dict[str, object] = {
+            "bootstrap.servers": brokers,
+            "linger.ms": 5,
+            "batch.num.messages": 1000,
+            "queue.buffering.max.messages": 100000,
+            "compression.type": "lz4",
+            "acks": "1",
+        }
+        security_protocol = os.environ.get("KAFKA_SECURITY_PROTOCOL", "PLAINTEXT").upper()
+        kafka_config["security.protocol"] = security_protocol
+        if security_protocol != "PLAINTEXT":
+            kafka_config["sasl.mechanism"] = os.environ.get("KAFKA_SASL_MECHANISM", "PLAIN")
+            kafka_config["sasl.username"] = os.environ.get("KAFKA_SASL_USERNAME")
+            kafka_config["sasl.password"] = os.environ.get("KAFKA_SASL_PASSWORD")
+            ca_location = os.environ.get("KAFKA_SSL_CA_LOCATION")
+            if ca_location:
+                kafka_config["ssl.ca.location"] = ca_location
+        self._producer = Producer(kafka_config)
         self._last_error: str | None = None
 
     def _on_delivery(self, err, _msg) -> None:

@@ -90,6 +90,22 @@ def test_slugify_and_production_config_guard() -> None:
     with pytest.raises(ValueError):
         Settings(environment="production", jwt_secret="x" * 40, cookie_secure=False)
 
+    with pytest.raises(ValueError, match="COOKIE_SAMESITE"):
+        Settings(
+            environment="production",
+            jwt_secret="x" * 40,
+            cookie_secure=True,
+            cookie_samesite="lax",
+        )
+
+    production = Settings(
+        environment="production",
+        jwt_secret="x" * 40,
+        cookie_secure=True,
+        cookie_samesite="none",
+    )
+    assert production.cookie_samesite == "none"
+
 
 @pytest.mark.asyncio
 async def test_database_role_overrides_access_token_role() -> None:

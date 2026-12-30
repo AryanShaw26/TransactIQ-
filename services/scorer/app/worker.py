@@ -41,13 +41,38 @@ def _configure_logging() -> None:
     )
 
 
+def _validate_settings_dict(raw: dict[str, Any]) -> dict[str, Any]:
+    defaults = {
+        "approval_limit": 10000.0,
+        "review_threshold": DEFAULT_REVIEW_THRESHOLD,
+        "block_threshold": DEFAULT_BLOCK_THRESHOLD,
+        "timezone": "Asia/Kolkata",
+    }
+    try:
+        limit = float(raw["approval_limit"])
+        review = float(raw["review_threshold"])
+        block = float(raw["block_threshold"])
+        tz = str(raw["timezone"])
+        if limit > 0 and 0.0 < review < block <= 1.0 and tz:
+            return {
+                "approval_limit": limit,
+                "review_threshold": review,
+                "block_threshold": block,
+                "timezone": tz,
+            }
+    except Exception:
+        pass
+    log.warning("scorer.invalid_company_settings_fallback")
+    return defaults
+
+
 def get_company_settings(rds: Any, company_id: str, database_url: str | None = None) -> dict[str, Any]:
     cache_key = f"settings:{company_id}"
     cached = rds.get(cache_key)
     if cached:
         try:
             raw = cached.decode("utf-8") if isinstance(cached, bytes) else cached
-            return json.loads(raw)
+            return _validate_settings_dict(json.loads(raw))
         except Exception:
             pass
 
@@ -71,12 +96,14 @@ def get_company_settings(rds: Any, company_id: str, database_url: str | None = N
                     )
                     row = cur.fetchone()
                     if row:
-                        settings = {
-                            "approval_limit": float(row[0]),
-                            "review_threshold": float(row[1]),
-                            "block_threshold": float(row[2]),
-                            "timezone": str(row[3]),
-                        }
+                        settings = _validate_settings_dict(
+                            {
+                                "approval_limit": float(row[0]),
+                                "review_threshold": float(row[1]),
+                                "block_threshold": float(row[2]),
+                                "timezone": str(row[3]),
+                            }
+                        )
         except Exception:
             pass
 
@@ -348,10 +375,26 @@ def run_worker() -> None:
         log.info("scorer.ml_registry_loaded", domains=4)
     except Exception as exc:
         log.warning("scorer.ml_registry_unavailable", error_type=type(exc).__name__)
-    producer = Producer({"bootstrap.servers": brokers, "linger.ms": 5, "acks": "1"})
+    kafka_security = os.environ.get("KAFKA_SECURITY_PROTOCOL", "PLAINTEXT").upper()
+    kafka_config: dict[str, Any] = {
+        "bootstrap.servers": brokers,
+        "security.protocol": kafka_security,
+    }
+    if kafka_security != "PLAINTEXT":
+        kafka_config.update(
+            {
+                "sasl.mechanism": os.environ.get("KAFKA_SASL_MECHANISM", "PLAIN"),
+                "sasl.username": os.environ.get("KAFKA_SASL_USERNAME"),
+                "sasl.password": os.environ.get("KAFKA_SASL_PASSWORD"),
+            }
+        )
+        ca_location = os.environ.get("KAFKA_SSL_CA_LOCATION")
+        if ca_location:
+            kafka_config["ssl.ca.location"] = ca_location
+    producer = Producer({**kafka_config, "linger.ms": 5, "acks": "1"})
     consumer = Consumer(
         {
-            "bootstrap.servers": brokers,
+            **kafka_config,
             "group.id": "scorer",
             "auto.offset.reset": "earliest",
             "enable.auto.commit": False,

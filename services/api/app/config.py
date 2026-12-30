@@ -23,6 +23,7 @@ class Settings(BaseSettings):
     reset_token_minutes: int = 60
     require_email_verification: bool = False
     cookie_secure: bool = False
+    cookie_samesite: Literal["lax", "none"] = "lax"
     cors_origins: str = "http://localhost:5173"
     app_base_url: str = "http://localhost:5173"
     smtp_host: str = "mailpit"
@@ -30,6 +31,11 @@ class Settings(BaseSettings):
     mail_from: str = "no-reply@transactiq.local"
     data_mode: Literal["mock", "live"] = "mock"
     kafka: str = "redpanda:9092"
+    kafka_security_protocol: str = "PLAINTEXT"
+    kafka_sasl_mechanism: str = "PLAIN"
+    kafka_sasl_username: str | None = None
+    kafka_sasl_password: SecretStr | None = None
+    kafka_ssl_ca_location: str | None = None
     redis_url: str = "redis://redis:6379"
     raw_partitions: int = 12
     model_path: str = "ml/models/transactiq_v1.joblib"
@@ -54,6 +60,8 @@ class Settings(BaseSettings):
                 raise ValueError("JWT_SECRET is a placeholder")
             if not self.cookie_secure:
                 raise ValueError("COOKIE_SECURE must be true in production")
+            if self.cookie_samesite != "none":
+                raise ValueError("COOKIE_SAMESITE must be none in production for cross-origin Vercel/Render cookies")
         return self
 
     @property

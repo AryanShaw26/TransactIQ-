@@ -289,9 +289,25 @@ def run_sink() -> None:
     except Exception:
         log.warning("pg_sink.metrics_server_failed", port=metrics_port)
 
+    kafka_security = os.environ.get("KAFKA_SECURITY_PROTOCOL", "PLAINTEXT").upper()
+    kafka_config: dict[str, Any] = {
+        "bootstrap.servers": brokers,
+        "security.protocol": kafka_security,
+    }
+    if kafka_security != "PLAINTEXT":
+        kafka_config.update(
+            {
+                "sasl.mechanism": os.environ.get("KAFKA_SASL_MECHANISM", "PLAIN"),
+                "sasl.username": os.environ.get("KAFKA_SASL_USERNAME"),
+                "sasl.password": os.environ.get("KAFKA_SASL_PASSWORD"),
+            }
+        )
+        ca_location = os.environ.get("KAFKA_SSL_CA_LOCATION")
+        if ca_location:
+            kafka_config["ssl.ca.location"] = ca_location
     consumer = Consumer(
         {
-            "bootstrap.servers": brokers,
+            **kafka_config,
             "group.id": "pg",
             "auto.offset.reset": "earliest",
             "enable.auto.commit": False,

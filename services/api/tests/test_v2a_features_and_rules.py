@@ -177,3 +177,136 @@ def test_rules_only_scoring_boundaries_and_r1_floor() -> None:
     floored = score_event_rules_only(ev, {"dup_invoice": 1.0}, low_r1)
     assert floored.risk_score >= 0.80
     assert floored.decision == "BLOCK"
+
+
+def test_r1_canonicalization_blank_invoice_and_tenant_isolation() -> None:
+    import pytest
+
+    assert "paid" not in REASON_DICTIONARY["R1_duplicate_invoice"].lower()
+    assert "seen" in REASON_DICTIONARY["R1_duplicate_invoice"].lower()
+
+    rds = fakeredis.FakeRedis()
+    # Blank/whitespace invoice numbers must NOT collide as duplicates
+    b1 = build_features(rds, _base_event(txn_id="a1", invoice_no="   ", occurred_at="2026-12-16T06:00:00Z"))
+    b2 = build_features(rds, _base_event(txn_id="a2", invoice_no="", occurred_at="2026-12-16T06:05:00Z"))
+    assert b1["features"]["dup_invoice"] == 0.0
+    assert b2["features"]["dup_invoice"] == 0.0
+
+    # Canonical match (trim + uppercase) within same tenant+vendor triggers R1
+    c1 = build_features(rds, _base_event(txn_id="a3", invoice_no=" inv-999 ", occurred_at="2026-12-16T06:10:00Z"))
+    c2 = build_features(rds, _base_event(txn_id="a4", invoice_no="INV-999", occurred_at="2026-12-16T06:15:00Z"))
+    assert c1["features"]["dup_invoice"] == 0.0
+    assert c2["features"]["dup_invoice"] == 1.0
+
+    # Different tenant with identical vendor + invoice_no must NOT collide
+    other_tenant = build_features(
+        rds,
+        _base_event(company_id="globex-corp", txn_id="a5", invoice_no="INV-999", occurred_at="2026-12-16T06:20:00Z"),
+    )
+    assert other_tenant["features"]["dup_invoice"] == 0.0
+
+    # Invalid thresholds must be rejected explicitly
+    with pytest.raises(ValueError):
+        score_event_rules_only(_base_event(), {}, [], review_threshold=0.80, block_threshold=0.45)
+    with pytest.raises(ValueError):
+        score_event_rules_only(_base_event(), {}, [], review_threshold=0.0, block_threshold=0.80)
+    with pytest.raises(ValueError):
+        score_event_rules_only(_base_event(), {}, [], review_threshold=0.45, block_threshold=1.5)
+
+
+def test_r4_zero_variance_and_r5_same_timestamp_missing_country() -> None:
+    rds = fakeredis.FakeRedis()
+    # 6 identical amounts -> variance is 0, amt_z must safely remain 0.0
+    for i in range(1, 7):
+        res = build_features(
+            rds,
+            _base_event(
+                txn_id=f"zv-{i}",
+                employee_id="E-ZV",
+                amount="500.00",
+                occurred_at=f"2026-12-16T06:0{i}:00Z",
+            ),
+        )
+        assert res["features"]["amt_z"] == 0.0
+
+    # R5: same-timestamp peer must NOT be treated as prior event
+    rds_r5 = fakeredis.FakeRedis()
+    build_features(
+        rds_r5,
+        _base_event(txn_id="r5-1", employee_id="E-R5", country="IN", occurred_at="2026-12-16T06:00:00Z"),
+    )
+    same_ts = build_features(
+        rds_r5,
+        _base_event(txn_id="r5-2", employee_id="E-R5", country="SG", occurred_at="2026-12-16T06:00:00Z"),
+    )
+    assert same_ts["features"]["hours_since_last"] == -1.0
+    assert same_ts["features"]["country_changed"] == 0.0
+
+    # Missing/blank country must NOT trigger false travel hit
+    missing_c = build_features(
+        rds_r5,
+        _base_event(txn_id="r5-3", employee_id="E-R5", country="", occurred_at="2026-12-16T06:30:00Z"),
+    )
+    assert missing_c["features"]["country_changed"] == 0.0
+
+    # Valid different country within 2h DOES trigger travel hit
+    valid_travel = build_features(
+        rds_r5,
+        _base_event(txn_id="r5-4", employee_id="E-R5", country="US", occurred_at="2026-12-16T07:00:00Z"),
+    )
+    assert valid_travel["features"]["country_changed"] == 1.0
+    assert 0.0 < valid_travel["features"]["hours_since_last"] <= 2.0
+
+    # Future event already stored must NOT trigger travel hit on an earlier out-of-order event
+    earlier = build_features(
+        rds_r5,
+        _base_event(txn_id="r5-5", employee_id="E-R5", country="GB", occurred_at="2026-12-16T06:45:00Z"),
+    )
+    assert earlier["features"]["hours_since_last"] == -1.0
+    assert earlier["features"]["country_changed"] == 0.0
+
+
+def test_r7_timezone_and_scoring_cap_and_exact_boundaries() -> None:
+    rds = fakeredis.FakeRedis()
+    # 2026-12-16T18:30:00Z is 00:00 IST (off-hours) in Asia/Kolkata, but 18:30 UTC (normal) in UTC
+    ev = _base_event(txn_id="tz-1", category="office", occurred_at="2026-12-16T18:30:00Z")
+    ist = build_features(rds, ev, timezone_name="Asia/Kolkata")
+    assert ist["features"]["hour_local"] == 0.0
+    assert OffHoursRule(0.25).check(ev, ist["features"]) is not None
+
+    rds2 = fakeredis.FakeRedis()
+    utc = build_features(rds2, ev, timezone_name="UTC")
+    assert utc["features"]["hour_local"] == 18.0
+    assert OffHoursRule(0.25).check(ev, utc["features"]) is None
+
+    # Exact score boundaries and 1.0 cap
+    assert score_event_rules_only(ev, {"near_limit_cnt_1h": 2}, [SplitPurchaseRule(0.4499)]).decision == "APPROVE"
+    assert score_event_rules_only(ev, {"near_limit_cnt_1h": 2}, [SplitPurchaseRule(0.45)]).decision == "REVIEW"
+    assert score_event_rules_only(ev, {"near_limit_cnt_1h": 2}, [SplitPurchaseRule(0.7999)]).decision == "REVIEW"
+    assert score_event_rules_only(ev, {"near_limit_cnt_1h": 2}, [SplitPurchaseRule(0.80)]).decision == "BLOCK"
+    capped = score_event_rules_only(
+        ev,
+        {"dup_invoice": 1.0, "country_changed": 1.0, "hours_since_last": 1.0},
+        [DuplicateInvoiceRule(0.85), ImpossibleTravelRule(0.82)],
+    )
+    assert capped.rule_score == 1.0
+    assert capped.risk_score == 1.0
+    assert capped.ml_score is None
+    assert capped.model_version == "rules-only"
+    assert capped.score_revision == 1
+
+
+def test_yaml_weights_loaded_without_modification() -> None:
+    rules = load_rules_from_yaml(RULES_YAML)
+    assert [r.name for r in rules] == ["R1", "R2", "R3", "R4", "R5", "R6", "R7", "R8"]
+    weights = {r.name: r.weight for r in rules}
+    assert weights == {
+        "R1": 0.85,
+        "R2": 0.55,
+        "R3": 0.50,
+        "R4": 0.55,
+        "R5": 0.82,
+        "R6": 0.48,
+        "R7": 0.25,
+        "R8": 0.25,
+    }

@@ -1,5 +1,5 @@
 const RULE_TITLES: Record<string, string> = {
-  R1_duplicate_invoice: "This vendor and invoice number were already paid in the last 30 days.",
+  R1_duplicate_invoice: "This vendor and invoice number were already seen in the last 30 days.",
   R2_split_purchase: "Several payments to one vendor just under the approval limit in an hour.",
   R3_velocity_burst: "Unusually many transactions by one employee in ten minutes.",
   R4_amount_outlier: "Amount is far above this employee's normal spend.",
