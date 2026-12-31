@@ -3,11 +3,11 @@ services:
     name: transactiq-api
     runtime: docker
     dockerfilePath: ./services/api/Dockerfile
-    dockerContext: .
+    dockerContext: ./services/api
     plan: starter
     autoDeploy: false
     healthCheckPath: /health
-    preDeployCommand: cd /app && alembic upgrade head
+    preDeployCommand: cd /app && DATABASE_URL="$MIGRATOR_DATABASE_URL" alembic upgrade head
     envVars:
       - key: ENVIRONMENT
         value: production
@@ -20,6 +20,10 @@ services:
       - key: TRUSTED_PROXY
         value: "true"
       - key: DATABASE_URL
+        # Set to the transactiq_app Neon pooled URL with TLS enabled.
+        sync: false
+      - key: MIGRATOR_DATABASE_URL
+        # Set to the transactiq_migrator Neon direct URL with TLS enabled.
         sync: false
       - key: JWT_SECRET
         generateValue: true
