@@ -1,9 +1,10 @@
 import sys
-from pathlib import Path
 
 import fakeredis
 
-ROOT = Path(__file__).resolve().parents[3]
+from tests.root_helper import find_repo_root
+
+ROOT = find_repo_root(__file__)
 sys.path.insert(0, str(ROOT / "packages"))
 
 from transactiq_core import (

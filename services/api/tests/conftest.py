@@ -1,13 +1,17 @@
 import os
+import importlib.util
 from datetime import UTC, datetime
 from uuid import uuid4
 
 import pytest
 
-os.environ.setdefault("ENVIRONMENT", "test")
-os.environ.setdefault("JWT_SECRET", "test-secret-test-secret-test-secret-test-secret")
-os.environ.setdefault("DATA_MODE", "mock")
-os.environ.setdefault("MOCK_ANCHOR", "2026-12-16T00:00:00Z")
+if importlib.util.find_spec("playwright") is None:
+    collect_ignore = ["e2e"]
+
+os.environ["ENVIRONMENT"] = "test"
+os.environ["JWT_SECRET"] = "test-secret-test-secret-test-secret-test-secret"
+os.environ["DATA_MODE"] = "mock"
+os.environ["MOCK_ANCHOR"] = "2026-12-16T00:00:00Z"
 
 from app.config import get_settings
 from app.deps import CurrentUser, reset_mock_provider

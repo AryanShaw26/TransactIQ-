@@ -91,7 +91,13 @@ services:
     extra_hosts:
       - "host.docker.internal:host-gateway"
     expose: ["8001"]
-    volumes: ["./services/api:/app"]
+    environment:
+      TRANSACTIQ_REPO_ROOT: /workspace
+    volumes:
+      - "./services/api:/app"
+      - "./packages:/workspace/packages:ro"
+      - "./services:/workspace/services:ro"
+      - "./docker-compose.yml:/workspace/docker-compose.yml:ro"
     depends_on:
       mailpit:  { condition: service_healthy }
       redis:    { condition: service_healthy }

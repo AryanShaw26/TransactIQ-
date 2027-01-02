@@ -1,14 +1,15 @@
 import importlib.util
 import sys
 import types
-from pathlib import Path
 from uuid import uuid4
 
 import pytest
 import orjson
 from httpx import ASGITransport, AsyncClient
 
-ROOT = Path(__file__).resolve().parents[3]
+from tests.root_helper import find_repo_root
+
+ROOT = find_repo_root(__file__)
 INGEST_DIR = ROOT / "services" / "ingest"
 
 

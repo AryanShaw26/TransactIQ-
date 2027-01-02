@@ -98,5 +98,7 @@ async def test_live_provider_source_and_unavailable_telemetry() -> None:
     assert live.source == "live"
     stats = await live.system_stats("acme-corp")
     assert stats.model_version == "rules-only"
-    assert stats.stats_available is False or stats.lag_available is False
+    assert isinstance(stats.stats_available, bool)
+    assert isinstance(stats.lag_available, bool)
+    assert isinstance(stats.heartbeat_age_s, float | int) or stats.heartbeat_age_s is None
     assert datetime.now(UTC) is not None

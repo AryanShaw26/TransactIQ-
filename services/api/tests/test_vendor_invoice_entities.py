@@ -1,9 +1,8 @@
-from pathlib import Path
-
 from app.models.vendor_invoice import Vendor, VendorInvoice, VendorInvoiceItem
 
+from tests.root_helper import find_repo_root
 
-ROOT = Path(__file__).resolve().parents[3]
+ROOT = find_repo_root(__file__)
 MIGRATION = ROOT / "services" / "api" / "migrations" / "versions" / "0006_vendor_invoices.py"
 
 
